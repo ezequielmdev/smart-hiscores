@@ -1,9 +1,6 @@
 package com.smarthiscores;
 
 import com.google.inject.Provides;
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
@@ -38,6 +35,7 @@ import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
+import net.runelite.client.util.ImageUtil;
 import net.runelite.client.util.Text;
 
 @Slf4j
@@ -453,86 +451,8 @@ public class SmartHiscoresPlugin extends Plugin
 		return (overall != null) ? overall.getExperience() : -1L;
 	}
 
-	/**
-	 * Draws a crisp 16x16 Golden Hiscores Trophy with an Eye of Newt ("inspect/lookup")
-	 * emblem embedded in the center of the cup.
-	 */
 	private static BufferedImage createPluginIcon()
 	{
-		BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-		Graphics2D g2 = img.createGraphics();
-		try
-		{
-			g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-
-			Color outline = new Color(36, 22, 6);
-			Color goldDark = new Color(184, 126, 20);
-			Color goldMid = new Color(238, 184, 48);
-			Color goldLight = new Color(255, 224, 102);
-
-			// Trophy handles (left & right)
-			g2.setColor(goldDark);
-			g2.drawRect(1, 3, 2, 4);
-			g2.drawRect(12, 3, 2, 4);
-			g2.setColor(goldMid);
-			g2.drawLine(1, 3, 1, 6);
-			g2.drawLine(14, 3, 14, 6);
-
-			// Trophy cup body
-			g2.setColor(outline);
-			g2.fillRect(3, 1, 10, 9);
-			g2.setColor(goldDark);
-			g2.fillRect(4, 2, 8, 7);
-			g2.setColor(goldMid);
-			g2.fillRect(4, 2, 7, 6);
-			g2.setColor(goldLight);
-			g2.fillRect(4, 2, 8, 1);
-
-			// Tapered bottom of cup
-			g2.setColor(outline);
-			g2.fillRect(5, 10, 6, 1);
-			g2.setColor(goldDark);
-			g2.fillRect(6, 10, 4, 1);
-
-			// Trophy stem
-			g2.setColor(outline);
-			g2.fillRect(6, 11, 4, 2);
-			g2.setColor(goldMid);
-			g2.fillRect(7, 11, 2, 2);
-
-			// Trophy base
-			g2.setColor(outline);
-			g2.fillRect(4, 13, 8, 3);
-			g2.setColor(goldDark);
-			g2.fillRect(5, 14, 6, 1);
-			g2.setColor(goldLight);
-			g2.fillRect(5, 13, 6, 1);
-
-			// Eye of Newt emblem centered on the trophy cup (x: 4..11, y: 3..8)
-			g2.setColor(new Color(20, 20, 24));
-			g2.fillRect(5, 3, 6, 5);
-			g2.fillRect(4, 4, 8, 3);
-
-			// Eye sclera (off-white / pale yellow like Eye of Newt)
-			g2.setColor(new Color(245, 244, 228));
-			g2.fillRect(5, 4, 6, 3);
-
-			// Eye of Newt emerald/amber iris
-			g2.setColor(new Color(56, 214, 118));
-			g2.fillRect(6, 4, 4, 3);
-
-			// Vertical slit pupil
-			g2.setColor(new Color(18, 18, 22));
-			g2.fillRect(7, 4, 2, 3);
-
-			// Specular highlight dot
-			g2.setColor(Color.WHITE);
-			g2.fillRect(7, 4, 1, 1);
-		}
-		finally
-		{
-			g2.dispose();
-		}
-		return img;
+		return ImageUtil.loadImageResource(SmartHiscoresPlugin.class, "icon.png");
 	}
 }
