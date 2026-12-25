@@ -586,7 +586,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		panel.setBorder(new EmptyBorder(5, 5, 5, 5));
 		panel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-		hideUnrankedCheck.setSelected(config.hideUnrankedByDefault());
+		hideUnrankedCheck.setSelected(false);
 		groupCheck.setSelected(!config.sortByKcByDefault());
 		compareMeCheck.setSelected(false);
 
