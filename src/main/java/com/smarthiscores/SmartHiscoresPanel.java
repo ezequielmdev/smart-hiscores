@@ -54,7 +54,6 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.IconTextField;
 import net.runelite.client.util.AsyncBufferedImage;
-import net.runelite.client.util.LinkBrowser;
 import net.runelite.client.util.QuantityFormatter;
 
 public class SmartHiscoresPanel extends PluginPanel
@@ -334,63 +333,6 @@ public class SmartHiscoresPanel extends PluginPanel
 		scrollPane.setBorder(null);
 		scrollPane.getVerticalScrollBar().setUnitIncrement(16);
 		add(scrollPane, BorderLayout.CENTER);
-
-		// Compact footer with small square Discord icon button (matches RuneLite dark style)
-		JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
-		footer.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		footer.setBorder(new EmptyBorder(3, 6, 5, 6));
-
-		JButton discordBtn = new JButton(createDiscordIcon());
-		discordBtn.setPreferredSize(new Dimension(24, 24));
-		discordBtn.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		discordBtn.setFocusPainted(false);
-		discordBtn.setBorder(BorderFactory.createLineBorder(ColorScheme.MEDIUM_GRAY_COLOR));
-		discordBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-		discordBtn.setToolTipText("Join Discord");
-		discordBtn.addMouseListener(new MouseAdapter()
-		{
-			@Override
-			public void mouseEntered(MouseEvent e)
-			{
-				discordBtn.setBackground(ColorScheme.DARK_GRAY_HOVER_COLOR);
-			}
-
-			@Override
-			public void mouseExited(MouseEvent e)
-			{
-				discordBtn.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-			}
-		});
-		discordBtn.addActionListener(e -> LinkBrowser.browse("https://discord.gg/wc5PMpaKDV"));
-		footer.add(discordBtn);
-
-		add(footer, BorderLayout.SOUTH);
-	}
-
-	private static ImageIcon createDiscordIcon()
-	{
-		BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
-		java.awt.Graphics2D g = img.createGraphics();
-		try
-		{
-			g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-			g.setColor(Color.WHITE);
-			// Crisp Discord Clyde silhouette
-			g.fillRoundRect(2, 4, 12, 8, 5, 5);
-			g.fillRoundRect(1, 6, 4, 6, 3, 3);
-			g.fillRoundRect(11, 6, 4, 6, 3, 3);
-			// Bottom cutout arch
-			g.setColor(ColorScheme.DARKER_GRAY_COLOR);
-			g.fillArc(5, 10, 6, 4, 0, 180);
-			// Eyes
-			g.fillOval(5, 7, 2, 2);
-			g.fillOval(9, 7, 2, 2);
-		}
-		finally
-		{
-			g.dispose();
-		}
-		return new ImageIcon(img);
 	}
 
 	private JPanel buildSearchSection()
