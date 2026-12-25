@@ -82,6 +82,7 @@ public class SmartHiscoresPanel extends PluginPanel
 
 	private final Map<String, ImageIcon> iconCache = new ConcurrentHashMap<>();
 
+	private final ScrollablePanel contentPanel = new ScrollablePanel();
 	private final IconTextField searchBar = new IconTextField();
 	private final JComboBox<EndpointItem> endpointBox = new JComboBox<>();
 	private final JLabel statusLabel = new JLabel("Search a player or click 'Me'");
@@ -192,7 +193,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 
-		ScrollablePanel content = new ScrollablePanel();
+		ScrollablePanel content = contentPanel;
 		content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
 		content.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		content.setBorder(new EmptyBorder(6, 6, 8, 6));
@@ -1167,6 +1168,8 @@ public class SmartHiscoresPanel extends PluginPanel
 		renderSkills(viewingSelf);
 		renderBosses(viewingSelf);
 
+		contentPanel.revalidate();
+		contentPanel.repaint();
 		revalidate();
 		repaint();
 	}
@@ -1707,7 +1710,17 @@ public class SmartHiscoresPanel extends PluginPanel
 			}
 			if (rpSummary.getMissingDrops() != null && !rpSummary.getMissingDrops().isEmpty())
 			{
-				tip.append("<br><font color='#ffd152'><b>Missing (Expected):</b></font>");
+				long gapGp = entry.getEstimatedGp() - rpSummary.getTotalValueGp();
+				if (gapGp > 0)
+				{
+					tip.append("<br><font color='#ffd152'><b>Missing to Expected: ")
+						.append(QuantityFormatter.quantityToStackSize(gapGp))
+						.append(" GP</b></font>");
+				}
+				else
+				{
+					tip.append("<br><font color='#ffd152'><b>Missing (Expected):</b></font>");
+				}
 				int missShown = 0;
 				for (RuneProfileData.ObtainedDrop m : rpSummary.getMissingDrops())
 				{
@@ -1715,8 +1728,14 @@ public class SmartHiscoresPanel extends PluginPanel
 					{
 						break;
 					}
+					double expQty = BossCategory.expectedQuantity(m.getItemName(), entry.getKc());
 					tip.append("<br><font color='#ff9e64'>• ").append(m.getItemName())
-						.append(" (").append(QuantityFormatter.quantityToStackSize(m.getUnitPrice())).append(")</font>");
+						.append(" (").append(QuantityFormatter.quantityToStackSize(m.getUnitPrice())).append(")");
+					if (expQty > 0)
+					{
+						tip.append(String.format(Locale.US, " — exp. %.1fx", expQty));
+					}
+					tip.append("</font>");
 					missShown++;
 				}
 			}

@@ -32,6 +32,7 @@ public class RuneProfileClient
 {
 	private static final String BASE_URL = "https://api.runeprofile.com/v1/accounts/";
 	private static final String USER_AGENT = "SmartHiscores-RuneLite-Plugin";
+	private static final long CACHE_TTL_MS = 120_000L;
 
 	private static final String[] CA_TIER_NAMES = { "Easy", "Medium", "Hard", "Elite", "Master", "Grandmaster" };
 
@@ -39,6 +40,19 @@ public class RuneProfileClient
 	private final Gson gson;
 	private final ItemManager itemManager;
 	private final ClientThread clientThread;
+	private final Map<String, CachedProfile> cache = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private static class CachedProfile
+	{
+		private final RuneProfileData data;
+		private final long fetchedAt;
+
+		private CachedProfile(RuneProfileData data, long fetchedAt)
+		{
+			this.data = data;
+			this.fetchedAt = fetchedAt;
+		}
+	}
 
 	@Inject
 	public RuneProfileClient(
@@ -55,19 +69,23 @@ public class RuneProfileClient
 
 	public CompletableFuture<RuneProfileData> fetchProfileAsync(String username)
 	{
+		String key = username.trim().toLowerCase();
+		CachedProfile cached = cache.get(key);
+		if (cached != null && (System.currentTimeMillis() - cached.fetchedAt) < CACHE_TTL_MS)
+		{
+			return CompletableFuture.completedFuture(cached.data);
+		}
+
 		String encoded = URLEncoder.encode(username.trim(), StandardCharsets.UTF_8).replace("+", "%20");
-		CompletableFuture<JsonObject> accountFuture = fetchJsonAsync(BASE_URL + encoded);
-		CompletableFuture<JsonObject> clogFuture = fetchJsonAsync(BASE_URL + encoded + "/collection-log");
+		// Use /full (1 single request for account, clan, CA, CLog, Pets, Quests, Diaries!) + /activities
+		CompletableFuture<JsonObject> fullFuture = fetchJsonAsync(BASE_URL + encoded + "/full");
 		CompletableFuture<JsonObject> actFuture = fetchJsonAsync(BASE_URL + encoded + "/activities");
-		CompletableFuture<JsonObject> questsFuture = fetchJsonAsync(BASE_URL + encoded + "/quests");
 
-		return CompletableFuture.allOf(accountFuture, clogFuture, actFuture, questsFuture).thenCompose(v -> {
-			JsonObject accountJson = accountFuture.join();
-			JsonObject clogJson = clogFuture.join();
+		return CompletableFuture.allOf(fullFuture, actFuture).thenCompose(v -> {
+			JsonObject fullJson = fullFuture.join();
 			JsonObject actJson = actFuture.join();
-			JsonObject questsJson = questsFuture.join();
 
-			if (accountJson == null && clogJson == null && actJson == null)
+			if (fullJson == null && actJson == null)
 			{
 				return CompletableFuture.completedFuture(RuneProfileData.notFound());
 			}
@@ -76,7 +94,12 @@ public class RuneProfileClient
 			clientThread.invokeLater(() -> {
 				try
 				{
-					resultFuture.complete(buildData(accountJson, clogJson, actJson, questsJson));
+					RuneProfileData parsed = buildData(fullJson, actJson);
+					if (parsed.isFound())
+					{
+						cache.put(key, new CachedProfile(parsed, System.currentTimeMillis()));
+					}
+					resultFuture.complete(parsed);
 				}
 				catch (Exception ex)
 				{
@@ -136,8 +159,12 @@ public class RuneProfileClient
 		return future;
 	}
 
-	private RuneProfileData buildData(JsonObject accountJson, JsonObject clogJson, JsonObject actJson, JsonObject questsJson)
+	private RuneProfileData buildData(JsonObject accountJson, JsonObject actJson)
 	{
+		JsonObject clogJson = (accountJson != null && accountJson.has("collectionLog") && accountJson.get("collectionLog").isJsonObject())
+			? accountJson.getAsJsonObject("collectionLog") : null;
+		JsonArray questsArr = (accountJson != null && accountJson.has("quests") && accountJson.get("quests").isJsonArray())
+			? accountJson.getAsJsonArray("quests") : null;
 		String accountTypeKey = null;
 		String accountTypeName = null;
 		String clanName = null;
@@ -434,9 +461,9 @@ public class RuneProfileClient
 		int diariesTotal = 0;
 		List<RuneProfileData.DiaryProgress> diaries = new ArrayList<>();
 
-		if (questsJson != null && questsJson.has("data") && questsJson.get("data").isJsonArray())
+		if (questsArr != null)
 		{
-			for (JsonElement el : questsJson.getAsJsonArray("data"))
+			for (JsonElement el : questsArr)
 			{
 				if (!el.isJsonObject())
 				{
@@ -456,14 +483,6 @@ public class RuneProfileClient
 					}
 				}
 			}
-		}
-		else if (accountJson != null && accountJson.has("quests") && accountJson.get("quests").isJsonObject())
-		{
-			JsonObject q = accountJson.getAsJsonObject("quests");
-			questsCompleted = getInt(q, "completed", 0);
-			questsTotal = getInt(q, "total", 0);
-			questPointsEarned = getInt(q, "earnedPoints", 0);
-			questPointsTotal = getInt(q, "totalPoints", 0);
 		}
 		if (accountJson != null && accountJson.has("achievementDiaries") && accountJson.get("achievementDiaries").isJsonArray())
 		{

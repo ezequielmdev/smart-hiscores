@@ -34,6 +34,130 @@ public enum BossCategory
 	}
 
 	private static final Map<String, BossMeta> META_BY_NAME = new HashMap<>();
+	/** Approximate 1/N kill drop rate for major boss/raid uniques (used to show expected qty at current KC). */
+	private static final Map<String, Double> DROP_RATE_DENOM = new HashMap<>();
+
+	static
+	{
+		// CoX (~1/30 purple avg)
+		dr("twisted bow", 1035.0);
+		dr("elder maul", 1035.0);
+		dr("kodai insignia", 1035.0);
+		dr("dragon claws", 690.0);
+		dr("ancestral hat", 690.0);
+		dr("ancestral robe top", 690.0);
+		dr("ancestral robe bottom", 690.0);
+		dr("dinh's bulwark", 690.0);
+		dr("dragon hunter crossbow", 518.0);
+		dr("twisted buckler", 518.0);
+		dr("dexterous prayer scroll", 104.0);
+		dr("arcane prayer scroll", 104.0);
+
+		// ToB
+		dr("scythe of vitur (uncharged)", 173.0);
+		dr("ghrazi rapier", 86.0);
+		dr("sanguinesti staff (uncharged)", 86.0);
+		dr("justiciar faceguard", 86.0);
+		dr("justiciar chestguard", 86.0);
+		dr("justiciar legguards", 86.0);
+		dr("avernic defender hilt", 43.0);
+
+		// ToA
+		dr("tumeken's shadow (uncharged)", 300.0);
+		dr("masori mask", 150.0);
+		dr("masori body", 150.0);
+		dr("masori chaps", 150.0);
+		dr("elidinis' ward", 100.0);
+		dr("osmumten's fang", 43.0);
+		dr("lightbearer", 43.0);
+
+		// Endgame & DT2 & Popular Bosses
+		dr("torva full helm (damaged)", 258.0);
+		dr("torva platebody (damaged)", 258.0);
+		dr("torva platelegs (damaged)", 258.0);
+		dr("zaryte vambraces", 172.0);
+		dr("nihil horn", 258.0);
+		dr("ancient hilt", 516.0);
+		dr("enhanced crystal weapon seed", 400.0);
+		dr("crystal armour seed", 50.0);
+		dr("inquisitor's great helm", 500.0);
+		dr("inquisitor's hauberk", 500.0);
+		dr("inquisitor's plateskirt", 500.0);
+		dr("inquisitor's mace", 1000.0);
+		dr("harmonised orb", 900.0);
+		dr("volatile orb", 900.0);
+		dr("eldritch orb", 900.0);
+		dr("nightmare staff", 300.0);
+		dr("elysian sigil", 4095.0);
+		dr("arcane sigil", 1365.0);
+		dr("spectral sigil", 1365.0);
+		dr("ultor vestige", 1088.0);
+		dr("magus vestige", 720.0);
+		dr("venator vestige", 768.0);
+		dr("bellator vestige", 512.0);
+		dr("virtus mask", 2500.0);
+		dr("virtus robe top", 2500.0);
+		dr("virtus robe bottom", 2500.0);
+		dr("soulreaper axe", 1088.0);
+		dr("hydra's claw", 1001.0);
+		dr("hydra leather", 514.0);
+		dr("dragon warhammer", 3000.0);
+		dr("bandos chestplate", 381.0);
+		dr("bandos tassets", 381.0);
+		dr("bandos hilt", 508.0);
+		dr("armadyl helmet", 381.0);
+		dr("armadyl chestplate", 381.0);
+		dr("armadyl chainskirt", 381.0);
+		dr("armadyl hilt", 508.0);
+		dr("armadyl crossbow", 508.0);
+		dr("saradomin hilt", 508.0);
+		dr("zamorakian spear", 127.0);
+		dr("staff of the dead", 508.0);
+		dr("zamorak hilt", 508.0);
+		dr("primordial crystal", 512.0);
+		dr("pegasian crystal", 512.0);
+		dr("eternal crystal", 512.0);
+		dr("imbued heart", 350.0);
+		dr("tanzanite fang", 512.0);
+		dr("magic fang", 512.0);
+		dr("serpentine visage", 512.0);
+		dr("skeletal visage", 5000.0);
+		dr("draconic visage", 5000.0);
+		dr("venator shard", 100.0);
+		dr("voidwaker blade", 360.0);
+		dr("voidwaker gem", 360.0);
+		dr("voidwaker hilt", 360.0);
+		dr("nox halberd", 600.0);
+		dr("araxxor's fang", 600.0);
+		dr("avernic treads", 100.0);
+		dr("eye of ayak (uncharged)", 100.0);
+		dr("mokhaiotl cloth", 80.0);
+		dr("oathplate helm", 300.0);
+		dr("oathplate chest", 300.0);
+		dr("oathplate legs", 300.0);
+	}
+
+	private static void dr(String itemName, double denom)
+	{
+		DROP_RATE_DENOM.put(itemName.toLowerCase(Locale.ROOT), denom);
+	}
+
+	/**
+	 * Returns expected quantity of a unique item at the given KC, or -1 if drop rate is unknown.
+	 */
+	public static double expectedQuantity(String itemName, long kc)
+	{
+		if (itemName == null || kc <= 0)
+		{
+			return -1.0;
+		}
+		Double denom = DROP_RATE_DENOM.get(itemName.toLowerCase(Locale.ROOT).trim());
+		if (denom == null || denom <= 0)
+		{
+			return -1.0;
+		}
+		return kc / denom;
+	}
 
 	static
 	{
