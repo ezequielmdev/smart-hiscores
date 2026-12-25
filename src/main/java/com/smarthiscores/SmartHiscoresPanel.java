@@ -54,6 +54,7 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.IconTextField;
 import net.runelite.client.util.AsyncBufferedImage;
+import net.runelite.client.util.LinkBrowser;
 import net.runelite.client.util.QuantityFormatter;
 
 public class SmartHiscoresPanel extends PluginPanel
@@ -333,6 +334,24 @@ public class SmartHiscoresPanel extends PluginPanel
 		scrollPane.setBorder(null);
 		scrollPane.getVerticalScrollBar().setUnitIncrement(16);
 		add(scrollPane, BorderLayout.CENTER);
+
+		// Footer with Discord button only
+		JPanel footer = new JPanel(new BorderLayout());
+		footer.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		footer.setBorder(new EmptyBorder(4, 6, 6, 6));
+
+		JButton discordBtn = new JButton("Discord");
+		discordBtn.setBackground(new Color(88, 101, 242));
+		discordBtn.setForeground(Color.WHITE);
+		discordBtn.setFont(FontManager.getRunescapeBoldFont());
+		discordBtn.setFocusPainted(false);
+		discordBtn.setBorder(new EmptyBorder(4, 8, 4, 8));
+		discordBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+		discordBtn.setToolTipText("Join our Discord server");
+		discordBtn.addActionListener(e -> LinkBrowser.browse("https://discord.gg/wc5PMpaKDV"));
+		footer.add(discordBtn, BorderLayout.CENTER);
+
+		add(footer, BorderLayout.SOUTH);
 	}
 
 	private JPanel buildSearchSection()
