@@ -1926,7 +1926,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		int totalWidth = 96;
 		int filled = (int) Math.round((clamped / 100.0) * totalWidth);
 		int empty = totalWidth - filled;
-		StringBuilder sb = new StringBuilder("<table cellspacing='0' cellpadding='0' style='margin-top:2px; font-size:1px; line-height:1px;'><tr>");
+		StringBuilder sb = new StringBuilder("<table cellspacing='0' cellpadding='0' style='margin-top:2px; border:1px solid #000000; font-size:1px; line-height:1px;'><tr>");
 		if (filled > 0)
 		{
 			sb.append("<td width='").append(filled).append("' height='3' bgcolor='").append(fillHex).append("' style='font-size:1px; line-height:1px;'></td>");
