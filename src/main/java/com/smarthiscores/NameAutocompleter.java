@@ -22,6 +22,7 @@ import net.runelite.api.Player;
 import net.runelite.api.WorldView;
 import net.runelite.api.clan.ClanChannel;
 import net.runelite.api.clan.ClanChannelMember;
+import net.runelite.api.clan.ClanID;
 import net.runelite.api.clan.ClanMember;
 import net.runelite.api.clan.ClanSettings;
 import net.runelite.client.callback.ClientThread;
@@ -29,20 +30,28 @@ import net.runelite.client.util.Text;
 
 /**
  * Inline username autocompleter for the Smart Hiscores search bar.
- * Autocompletes from nearby players, friends, clan (online + offline),
- * guest clan, friends chat (CC), ignore list, and recent searches —
- * highlighting the suggested suffix inline.
+ * Follows the native RuneLite Hiscores priority order:
+ * 1) Recent searches (last 25)
+ * 2) Friends list
+ * 3) Friends Chat (CC)
+ * 4) Clan (main, GIM, guest)
+ * 5) Nearby players
+ * 6) Ignore list
  */
 public class NameAutocompleter extends KeyAdapter
 {
 	private static final long REFRESH_COOLDOWN_MS = 2_000L;
+	private static final int MAX_RECENT_SEARCHES = 25;
 
 	private final Client client;
 	private final ClientThread clientThread;
 
-	private final Set<String> nearbyPlayers = ConcurrentHashMap.newKeySet();
-	private final Set<String> socialPlayers = ConcurrentHashMap.newKeySet();
 	private final Set<String> recentSearches = Collections.synchronizedSet(new LinkedHashSet<>());
+	private volatile List<String> friendsList = Collections.emptyList();
+	private volatile List<String> ccList = Collections.emptyList();
+	private volatile List<String> clanList = Collections.emptyList();
+	private final Set<String> nearbyPlayers = ConcurrentHashMap.newKeySet();
+	private volatile List<String> ignoreList = Collections.emptyList();
 	private volatile long lastRefreshMs = 0L;
 
 	public NameAutocompleter(Client client, ClientThread clientThread)
@@ -72,21 +81,34 @@ public class NameAutocompleter extends KeyAdapter
 	public void addRecentSearch(String username)
 	{
 		String name = cleanName(username);
-		if (!name.isEmpty())
+		if (name.isEmpty())
 		{
+			return;
+		}
+		synchronized (recentSearches)
+		{
+			recentSearches.remove(name);
 			recentSearches.add(name);
+			while (recentSearches.size() > MAX_RECENT_SEARCHES)
+			{
+				String oldest = recentSearches.iterator().next();
+				recentSearches.remove(oldest);
+			}
 		}
 	}
 
 	public void clearSession()
 	{
+		friendsList = Collections.emptyList();
+		ccList = Collections.emptyList();
+		clanList = Collections.emptyList();
 		nearbyPlayers.clear();
-		socialPlayers.clear();
+		ignoreList = Collections.emptyList();
 		lastRefreshMs = 0L;
 	}
 
 	/**
-	 * Safely refreshes friends, ignore, clan, guest clan, CC, and current nearby players
+	 * Safely refreshes friends, CC, clan (main/GIM/guest), nearby players, and ignore list
 	 * on the client thread.
 	 */
 	public void refreshSocialLists()
@@ -103,74 +125,66 @@ public class NameAutocompleter extends KeyAdapter
 				return;
 			}
 
-			Set<String> freshSocial = new LinkedHashSet<>();
-
+			// 1. Friends list
+			Set<String> freshFriends = new LinkedHashSet<>();
 			FriendContainer friends = client.getFriendContainer();
 			if (friends != null)
 			{
 				for (Nameable f : friends.getMembers())
 				{
-					addIfValid(freshSocial, f.getName());
+					addIfValid(freshFriends, f.getName());
 				}
 			}
+			friendsList = new ArrayList<>(freshFriends);
 
-			ClanChannel clan = client.getClanChannel();
-			if (clan != null)
-			{
-				for (ClanChannelMember m : clan.getMembers())
-				{
-					addIfValid(freshSocial, m.getName());
-				}
-			}
-
-			ClanSettings clanSettings = client.getClanSettings();
-			if (clanSettings != null)
-			{
-				for (ClanMember m : clanSettings.getMembers())
-				{
-					addIfValid(freshSocial, m.getName());
-				}
-			}
-
-			ClanChannel guestClan = client.getGuestClanChannel();
-			if (guestClan != null)
-			{
-				for (ClanChannelMember m : guestClan.getMembers())
-				{
-					addIfValid(freshSocial, m.getName());
-				}
-			}
-
-			ClanSettings guestClanSettings = client.getGuestClanSettings();
-			if (guestClanSettings != null)
-			{
-				for (ClanMember m : guestClanSettings.getMembers())
-				{
-					addIfValid(freshSocial, m.getName());
-				}
-			}
-
+			// 2. Friends Chat (CC)
+			Set<String> freshCc = new LinkedHashSet<>();
 			FriendsChatManager cc = client.getFriendsChatManager();
 			if (cc != null)
 			{
 				for (Nameable m : cc.getMembers())
 				{
-					addIfValid(freshSocial, m.getName());
+					addIfValid(freshCc, m.getName());
 				}
 			}
+			ccList = new ArrayList<>(freshCc);
 
-			NameableContainer<Ignore> ignores = client.getIgnoreContainer();
-			if (ignores != null)
+			// 3. Clan (Main, Group Ironman, Guest — settings + online channels)
+			Set<String> freshClan = new LinkedHashSet<>();
+			ClanSettings[] settingsList = {
+				client.getClanSettings(ClanID.CLAN),
+				client.getClanSettings(ClanID.GROUP_IRONMAN),
+				client.getGuestClanSettings()
+			};
+			for (ClanSettings cs : settingsList)
 			{
-				for (Nameable ig : ignores.getMembers())
+				if (cs != null)
 				{
-					addIfValid(freshSocial, ig.getName());
+					for (ClanMember m : cs.getMembers())
+					{
+						addIfValid(freshClan, m.getName());
+					}
 				}
 			}
+			ClanChannel clan = client.getClanChannel();
+			if (clan != null)
+			{
+				for (ClanChannelMember m : clan.getMembers())
+				{
+					addIfValid(freshClan, m.getName());
+				}
+			}
+			ClanChannel guestClan = client.getGuestClanChannel();
+			if (guestClan != null)
+			{
+				for (ClanChannelMember m : guestClan.getMembers())
+				{
+					addIfValid(freshClan, m.getName());
+				}
+			}
+			clanList = new ArrayList<>(freshClan);
 
-			socialPlayers.clear();
-			socialPlayers.addAll(freshSocial);
-
+			// 4. Nearby players
 			WorldView wv = client.getTopLevelWorldView();
 			if (wv != null)
 			{
@@ -185,6 +199,18 @@ public class NameAutocompleter extends KeyAdapter
 				nearbyPlayers.clear();
 				nearbyPlayers.addAll(freshNearby);
 			}
+
+			// 5. Ignore list
+			Set<String> freshIgnore = new LinkedHashSet<>();
+			NameableContainer<Ignore> ignores = client.getIgnoreContainer();
+			if (ignores != null)
+			{
+				for (Nameable ig : ignores.getMembers())
+				{
+					addIfValid(freshIgnore, ig.getName());
+				}
+			}
+			ignoreList = new ArrayList<>(freshIgnore);
 
 			if (pendingField != null)
 			{
@@ -211,13 +237,11 @@ public class NameAutocompleter extends KeyAdapter
 		}
 		JTextComponent field = (JTextComponent) e.getSource();
 
-		// Lazily refresh social/nearby lists if stale (IconTextField doesn't forward focus listeners)
 		if (System.currentTimeMillis() - lastRefreshMs > REFRESH_COOLDOWN_MS)
 		{
 			refreshSocialLists(field);
 		}
 
-		// Run right after Swing's JTextComponent inserts the typed character
 		SwingUtilities.invokeLater(() -> applyAutocomplete(field));
 	}
 
@@ -228,7 +252,6 @@ public class NameAutocompleter extends KeyAdapter
 		{
 			return;
 		}
-		// Skip if there is already an active selection or the caret is not at the end
 		if (field.getSelectionStart() != field.getSelectionEnd()
 			|| field.getCaretPosition() != text.length())
 		{
@@ -241,7 +264,6 @@ public class NameAutocompleter extends KeyAdapter
 			return;
 		}
 
-		// Preserve what the user typed, append the remaining characters highlighted inline
 		String completed = text + match.substring(text.length());
 		field.setText(completed);
 		field.setSelectionStart(text.length());
@@ -256,40 +278,62 @@ public class NameAutocompleter extends KeyAdapter
 			return null;
 		}
 
-		// Priority order: 1) Nearby players, 2) Friends/Clan/CC/Ignore, 3) Recent searches
-		String match = searchCollection(nearbyPlayers, normPrefix);
-		if (match != null)
-		{
-			return match;
-		}
-		match = searchCollection(socialPlayers, normPrefix);
-		if (match != null)
-		{
-			return match;
-		}
+		// 1) Recent searches (newest first)
 		List<String> recentCopy;
 		synchronized (recentSearches)
 		{
 			recentCopy = new ArrayList<>(recentSearches);
 		}
-		return searchCollection(recentCopy, normPrefix);
+		Collections.reverse(recentCopy);
+		String match = findFirstMatch(recentCopy, normPrefix);
+		if (match != null)
+		{
+			return match;
+		}
+
+		// 2) Friends list
+		match = findFirstMatch(friendsList, normPrefix);
+		if (match != null)
+		{
+			return match;
+		}
+
+		// 3) Friends Chat (CC)
+		match = findFirstMatch(ccList, normPrefix);
+		if (match != null)
+		{
+			return match;
+		}
+
+		// 4) Clan (main, GIM, guest)
+		match = findFirstMatch(clanList, normPrefix);
+		if (match != null)
+		{
+			return match;
+		}
+
+		// 5) Nearby players
+		match = findFirstMatch(nearbyPlayers, normPrefix);
+		if (match != null)
+		{
+			return match;
+		}
+
+		// 6) Ignore list
+		return findFirstMatch(ignoreList, normPrefix);
 	}
 
-	private static String searchCollection(Iterable<String> names, String normPrefix)
+	private static String findFirstMatch(Iterable<String> names, String normPrefix)
 	{
-		String best = null;
 		for (String name : names)
 		{
 			String normName = normalizeForMatch(name);
 			if (normName.startsWith(normPrefix) && normName.length() > normPrefix.length())
 			{
-				if (best == null || name.compareToIgnoreCase(best) < 0)
-				{
-					best = name;
-				}
+				return name;
 			}
 		}
-		return best;
+		return null;
 	}
 
 	private static void addIfValid(Set<String> target, String raw)
