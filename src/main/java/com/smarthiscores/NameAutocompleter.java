@@ -14,6 +14,7 @@ import javax.swing.text.JTextComponent;
 import net.runelite.api.Client;
 import net.runelite.api.FriendContainer;
 import net.runelite.api.FriendsChatManager;
+import net.runelite.api.GameState;
 import net.runelite.api.Ignore;
 import net.runelite.api.Nameable;
 import net.runelite.api.NameableContainer;
@@ -21,22 +22,28 @@ import net.runelite.api.Player;
 import net.runelite.api.WorldView;
 import net.runelite.api.clan.ClanChannel;
 import net.runelite.api.clan.ClanChannelMember;
+import net.runelite.api.clan.ClanMember;
+import net.runelite.api.clan.ClanSettings;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.util.Text;
 
 /**
  * Inline username autocompleter for the Smart Hiscores search bar.
- * Autocompletes from nearby players, friends, clan, guest clan, friends chat (CC),
- * ignore list, and recent searches — highlighting the suggested suffix inline.
+ * Autocompletes from nearby players, friends, clan (online + offline),
+ * guest clan, friends chat (CC), ignore list, and recent searches —
+ * highlighting the suggested suffix inline.
  */
 public class NameAutocompleter extends KeyAdapter
 {
+	private static final long REFRESH_COOLDOWN_MS = 2_000L;
+
 	private final Client client;
 	private final ClientThread clientThread;
 
 	private final Set<String> nearbyPlayers = ConcurrentHashMap.newKeySet();
 	private final Set<String> socialPlayers = ConcurrentHashMap.newKeySet();
 	private final Set<String> recentSearches = Collections.synchronizedSet(new LinkedHashSet<>());
+	private volatile long lastRefreshMs = 0L;
 
 	public NameAutocompleter(Client client, ClientThread clientThread)
 	{
@@ -75,15 +82,27 @@ public class NameAutocompleter extends KeyAdapter
 	{
 		nearbyPlayers.clear();
 		socialPlayers.clear();
+		lastRefreshMs = 0L;
 	}
 
 	/**
 	 * Safely refreshes friends, ignore, clan, guest clan, CC, and current nearby players
-	 * on the client thread (called on search bar focus / login).
+	 * on the client thread.
 	 */
 	public void refreshSocialLists()
 	{
+		refreshSocialLists(null);
+	}
+
+	private void refreshSocialLists(JTextComponent pendingField)
+	{
+		lastRefreshMs = System.currentTimeMillis();
 		clientThread.invokeLater(() -> {
+			if (client.getGameState() != GameState.LOGGED_IN)
+			{
+				return;
+			}
+
 			Set<String> freshSocial = new LinkedHashSet<>();
 
 			FriendContainer friends = client.getFriendContainer();
@@ -104,10 +123,28 @@ public class NameAutocompleter extends KeyAdapter
 				}
 			}
 
+			ClanSettings clanSettings = client.getClanSettings();
+			if (clanSettings != null)
+			{
+				for (ClanMember m : clanSettings.getMembers())
+				{
+					addIfValid(freshSocial, m.getName());
+				}
+			}
+
 			ClanChannel guestClan = client.getGuestClanChannel();
 			if (guestClan != null)
 			{
 				for (ClanChannelMember m : guestClan.getMembers())
+				{
+					addIfValid(freshSocial, m.getName());
+				}
+			}
+
+			ClanSettings guestClanSettings = client.getGuestClanSettings();
+			if (guestClanSettings != null)
+			{
+				for (ClanMember m : guestClanSettings.getMembers())
 				{
 					addIfValid(freshSocial, m.getName());
 				}
@@ -148,23 +185,18 @@ public class NameAutocompleter extends KeyAdapter
 				nearbyPlayers.clear();
 				nearbyPlayers.addAll(freshNearby);
 			}
+
+			if (pendingField != null)
+			{
+				SwingUtilities.invokeLater(() -> applyAutocomplete(pendingField));
+			}
 		});
 	}
 
 	@Override
-	public void keyPressed(KeyEvent e)
+	public void keyTyped(KeyEvent e)
 	{
-		// Only autocomplete on normal printable characters (not Backspace, Delete, Enter, arrows, Ctrl combos)
 		if (e.isControlDown() || e.isAltDown() || e.isMetaDown())
-		{
-			return;
-		}
-		int code = e.getKeyCode();
-		if (code == KeyEvent.VK_BACK_SPACE || code == KeyEvent.VK_DELETE
-			|| code == KeyEvent.VK_ENTER || code == KeyEvent.VK_ESCAPE
-			|| code == KeyEvent.VK_LEFT || code == KeyEvent.VK_RIGHT
-			|| code == KeyEvent.VK_UP || code == KeyEvent.VK_DOWN
-			|| code == KeyEvent.VK_TAB || code == KeyEvent.VK_SHIFT)
 		{
 			return;
 		}
@@ -173,13 +205,19 @@ public class NameAutocompleter extends KeyAdapter
 		{
 			return;
 		}
-
 		if (!(e.getSource() instanceof JTextComponent))
 		{
 			return;
 		}
 		JTextComponent field = (JTextComponent) e.getSource();
 
+		// Lazily refresh social/nearby lists if stale (IconTextField doesn't forward focus listeners)
+		if (System.currentTimeMillis() - lastRefreshMs > REFRESH_COOLDOWN_MS)
+		{
+			refreshSocialLists(field);
+		}
+
+		// Run right after Swing's JTextComponent inserts the typed character
 		SwingUtilities.invokeLater(() -> applyAutocomplete(field));
 	}
 
@@ -190,14 +228,15 @@ public class NameAutocompleter extends KeyAdapter
 		{
 			return;
 		}
-		// Only autocomplete when caret is at the end of the text
-		if (field.getCaretPosition() != text.length())
+		// Skip if there is already an active selection or the caret is not at the end
+		if (field.getSelectionStart() != field.getSelectionEnd()
+			|| field.getCaretPosition() != text.length())
 		{
 			return;
 		}
 
 		String match = findBestMatch(text);
-		if (match == null || match.equalsIgnoreCase(text))
+		if (match == null || match.equalsIgnoreCase(text) || match.length() <= text.length())
 		{
 			return;
 		}

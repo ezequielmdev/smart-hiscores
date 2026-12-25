@@ -14,6 +14,7 @@ import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
 import net.runelite.api.Player;
 import net.runelite.api.events.ChatMessage;
+import net.runelite.api.events.ClanChannelChanged;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.MenuOptionClicked;
@@ -220,6 +221,15 @@ public class SmartHiscoresPlugin extends Plugin
 		if (autocompleter != null)
 		{
 			autocompleter.onPlayerDespawned(event.getPlayer());
+		}
+	}
+
+	@Subscribe
+	public void onClanChannelChanged(ClanChannelChanged event)
+	{
+		if (autocompleter != null)
+		{
+			autocompleter.refreshSocialLists();
 		}
 	}
 

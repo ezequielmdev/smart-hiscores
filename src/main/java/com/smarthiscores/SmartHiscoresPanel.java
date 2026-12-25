@@ -9,8 +9,6 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Rectangle;
-import java.awt.event.FocusAdapter;
-import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -354,14 +352,6 @@ public class SmartHiscoresPanel extends PluginPanel
 		searchBar.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		searchBar.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
 		searchBar.addKeyListener(autocompleter);
-		searchBar.addFocusListener(new FocusAdapter()
-		{
-			@Override
-			public void focusGained(FocusEvent e)
-			{
-				autocompleter.refreshSocialLists();
-			}
-		});
 		searchBar.addActionListener(e -> triggerLookup(searchBar.getText()));
 		searchBar.addClearListener(() -> searchBar.setText(""));
 		wrapper.add(searchBar);
