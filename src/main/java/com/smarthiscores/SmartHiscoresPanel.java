@@ -204,12 +204,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		content.add(statusLabel);
 		content.add(Box.createVerticalStrut(5));
 
-		buildSummaryCard();
-		summaryCard.setVisible(false);
-		content.add(summaryCard);
-		content.add(Box.createVerticalStrut(5));
-
-		// 1st Category at the very top: Native 3-column Skills section
+		// 1st at the very top: Native 3-column Skills section
 		styleSectionButton(skillsToggleBtn);
 		skillsToggleBtn.setVisible(false);
 		skillsToggleBtn.addActionListener(e -> {
@@ -223,6 +218,12 @@ public class SmartHiscoresPanel extends PluginPanel
 		buildSkillsSection();
 		skillsWrapper.setVisible(false);
 		content.add(skillsWrapper);
+		content.add(Box.createVerticalStrut(5));
+
+		// 2nd (below Skills): Account Summary Card (Flag, CA, Clan, Profit, EHB/EHP/TTM, Quests/Diaries, Latest)
+		buildSummaryCard();
+		summaryCard.setVisible(false);
+		content.add(summaryCard);
 		content.add(Box.createVerticalStrut(5));
 
 		// Combat Achievements collapsible breakdown
