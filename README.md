@@ -63,7 +63,8 @@ Open the **Smart Hiscores** plugin settings (gear icon in RuneLite) to customize
 | **Hide unranked bosses** | Hide bosses with `--` (0 KC) by default. | Off |
 | **Sort bosses by highest KC** | Start with a flat boss list sorted by KC instead of grouped categories. | Off |
 | **Show Account Progress bars** | Show the Account Progress completion bars section. | On |
-| **Right-click 'Smart Lookup'** | Add `Smart Lookup` to player and social right-click menus. | On |
+| **Show 'Smart Lookup' menu** | Add `Smart Lookup` to player, friends, clan, CC, and chatbox right-click menus. | On |
+| **Hide default 'Lookup' menu** | Hide RuneLite's default Hiscores `Lookup` option from right-click menus. | Off |
 | **Auto-load own account on login** | Automatically load your own profile with live session tracking on login. | On |
 
 > **Privacy Notice:** External integrations (**RuneProfile** and **Wise Old Man**) are strictly opt-in and disabled by default. Enabling them submits requests (including your IP address) to those third-party services.

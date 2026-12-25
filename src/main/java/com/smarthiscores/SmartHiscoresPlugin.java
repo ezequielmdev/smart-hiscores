@@ -17,6 +17,7 @@ import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.PostMenuSort;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.WidgetUtil;
@@ -270,6 +271,23 @@ public class SmartHiscoresPlugin extends Plugin
 			.setTarget(target)
 			.setType(MenuAction.RUNELITE)
 			.onClick(e -> openAndLookup(cleanName));
+	}
+
+	@Subscribe
+	public void onPostMenuSort(PostMenuSort event)
+	{
+		if (!config.hideDefaultLookup())
+		{
+			return;
+		}
+		for (MenuEntry entry : client.getMenu().getMenuEntries())
+		{
+			if ("Lookup".equals(entry.getOption())
+				&& (entry.getType() == MenuAction.RUNELITE || entry.getType() == MenuAction.RUNELITE_PLAYER))
+			{
+				client.getMenu().removeMenuEntry(entry);
+			}
+		}
 	}
 
 	@Subscribe

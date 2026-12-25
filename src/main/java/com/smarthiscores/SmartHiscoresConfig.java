@@ -66,9 +66,9 @@ public interface SmartHiscoresConfig extends Config
 
 	@ConfigItem(
 		keyName = "playerOption",
-		name = "Right-click 'Smart Lookup'",
-		description = "Add a 'Smart Lookup' option to players' right-click menu",
-		position = 4
+		name = "Show 'Smart Lookup' menu",
+		description = "Add 'Smart Lookup' to right-click menus on players, friends, clan, CC, and chatbox",
+		position = 5
 	)
 	default boolean playerOption()
 	{
@@ -76,10 +76,21 @@ public interface SmartHiscoresConfig extends Config
 	}
 
 	@ConfigItem(
+		keyName = "hideDefaultLookup",
+		name = "Hide default 'Lookup' menu",
+		description = "Hide RuneLite's default Hiscores 'Lookup' option from right-click menus (players, friends, clan, CC, chatbox)",
+		position = 6
+	)
+	default boolean hideDefaultLookup()
+	{
+		return false;
+	}
+
+	@ConfigItem(
 		keyName = "autoLoadSelfOnLogin",
 		name = "Auto-load own account on login",
 		description = "Automatically load your own Smart Hiscores profile with live tracking on login",
-		position = 5
+		position = 7
 	)
 	default boolean autoLoadSelfOnLogin()
 	{
