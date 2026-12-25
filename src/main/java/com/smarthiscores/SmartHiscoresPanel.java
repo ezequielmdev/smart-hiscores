@@ -1582,7 +1582,10 @@ public class SmartHiscoresPanel extends PluginPanel
 		boolean isReal = rpSummary != null;
 		long gpValue = isReal ? rpSummary.getTotalValueGp() : entry.getEstimatedGp();
 
-		String kcFull = entry.getKc() > 0 ? QuantityFormatter.formatNumber(entry.getKc()) : "--";
+		boolean isDoom = entry.getSkill() == HiscoreSkill.DOOM_OF_MOKHAIOTL;
+		String kcFull = entry.getKc() > 0
+			? (isDoom ? "Delve " + QuantityFormatter.formatNumber(entry.getKc()) : QuantityFormatter.formatNumber(entry.getKc()))
+			: "--";
 		String gpText = gpValue > 0
 			? QuantityFormatter.quantityToStackSize(gpValue)
 			: (entry.getKc() > 0 ? "0 GP" : "--");
@@ -1632,7 +1635,15 @@ public class SmartHiscoresPanel extends PluginPanel
 
 		// Rich HTML tooltip with REAL RuneProfile drops if available!
 		StringBuilder tip = new StringBuilder("<html><b>").append(entry.getName()).append("</b><br>");
-		tip.append("KC: <b>").append(kcFull).append("</b>");
+		if (isDoom)
+		{
+			tip.append("Delve (Hiscores): <b>").append(entry.getKc() > 0 ? QuantityFormatter.formatNumber(entry.getKc()) : "--").append("</b>");
+			tip.append("<br><font color='#aaaaaa'><i>Jagex Hiscores only tracks Wave 8+ delves (not Total Delves)</i></font>");
+		}
+		else
+		{
+			tip.append("KC: <b>").append(kcFull).append("</b>");
+		}
 		if (entry.getLiveDelta() > 0)
 		{
 			tip.append(" <font color='#50e178'>(+").append(entry.getLiveDelta()).append(" live)</font>");

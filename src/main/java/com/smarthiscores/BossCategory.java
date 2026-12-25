@@ -58,6 +58,7 @@ public enum BossCategory
 		put("the corrupted gauntlet", ENDGAME, 450_000L, 6.5);
 		put("the gauntlet", ENDGAME, 180_000L, 8.0);
 		put("yama", ENDGAME, 1_400_000L, 15.0);
+		put("doom of mokhaiotl", ENDGAME, 1_500_000L, 18.0);
 
 		// Desert Treasure II
 		put("vardorvis", DT2, 320_000L, 30.0);
