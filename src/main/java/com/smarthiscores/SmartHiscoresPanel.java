@@ -55,6 +55,7 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.IconTextField;
 import net.runelite.client.util.AsyncBufferedImage;
+import net.runelite.client.util.LinkBrowser;
 import net.runelite.client.util.QuantityFormatter;
 
 public class SmartHiscoresPanel extends PluginPanel
@@ -102,6 +103,7 @@ public class SmartHiscoresPanel extends PluginPanel
 	private final JLabel clanAvatarLabel = new JLabel();
 	private final JLabel clanNameLabel = new JLabel("");
 	private final JLabel clanTitleLabel = new JLabel("");
+	private String currentClanDiscordUrl;
 	private final JLabel profitTitleLabel = new JLabel("Real Profit");
 	private final JLabel realProfitValue = new JLabel("--");
 	private final JLabel expectedProfitValue = new JLabel("--");
@@ -460,7 +462,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		clanRow.setVisible(false);
 
 		JPanel clanLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-		clanLeft.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		clanLeft.setOpaque(false);
 		clanAvatarLabel.setPreferredSize(new Dimension(18, 18));
 		clanNameLabel.setForeground(Color.WHITE);
 		clanNameLabel.setFont(FontManager.getRunescapeSmallFont());
@@ -471,6 +473,32 @@ public class SmartHiscoresPanel extends PluginPanel
 		clanTitleLabel.setFont(FontManager.getRunescapeSmallFont());
 		clanRow.add(clanLeft, BorderLayout.WEST);
 		clanRow.add(clanTitleLabel, BorderLayout.EAST);
+		clanRow.addMouseListener(new MouseAdapter()
+		{
+			@Override
+			public void mouseEntered(MouseEvent e)
+			{
+				if (currentClanDiscordUrl != null)
+				{
+					clanRow.setBackground(ColorScheme.DARK_GRAY_HOVER_COLOR);
+				}
+			}
+
+			@Override
+			public void mouseExited(MouseEvent e)
+			{
+				clanRow.setBackground(ColorScheme.DARK_GRAY_COLOR);
+			}
+
+			@Override
+			public void mouseClicked(MouseEvent e)
+			{
+				if (currentClanDiscordUrl != null)
+				{
+					LinkBrowser.browse(currentClanDiscordUrl);
+				}
+			}
+		});
 		summaryCard.add(clanRow);
 		summaryCard.add(Box.createVerticalStrut(4));
 
@@ -1047,8 +1075,14 @@ public class SmartHiscoresPanel extends PluginPanel
 
 		if (clanName != null && !clanName.isEmpty())
 		{
+			currentClanDiscordUrl = (hasWom && currentWomStats.getClanDiscordUrl() != null
+				&& !currentWomStats.getClanDiscordUrl().isEmpty())
+				? currentWomStats.getClanDiscordUrl() : null;
 			clanNameLabel.setText(clanName);
 			clanTitleLabel.setText(clanRole != null ? clanRole : "");
+			clanRow.setCursor(currentClanDiscordUrl != null
+				? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+				: Cursor.getDefaultCursor());
 			if (hasWom && currentWomStats.getClanAvatar() != null)
 			{
 				clanAvatarLabel.setIcon(scaleToIcon(currentWomStats.getClanAvatar(), 18));
@@ -1059,14 +1093,27 @@ public class SmartHiscoresPanel extends PluginPanel
 				clanAvatarLabel.setIcon(null);
 				clanAvatarLabel.setVisible(false);
 			}
-			String tip = "Clan: " + clanName
-				+ (clanRole != null ? " (" + clanRole + ")" : "")
-				+ (hasWom && currentWomStats.getClanMembers() > 0 ? " • " + currentWomStats.getClanMembers() + " members" : "");
-			clanRow.setToolTipText(tip);
+			StringBuilder tip = new StringBuilder("<html><b>Clan:</b> ").append(clanName);
+			if (clanRole != null && !clanRole.isEmpty())
+			{
+				tip.append(" (").append(clanRole).append(")");
+			}
+			if (hasWom && currentWomStats.getClanMembers() > 0)
+			{
+				tip.append(" • ").append(currentWomStats.getClanMembers()).append(" members");
+			}
+			if (currentClanDiscordUrl != null)
+			{
+				tip.append("<br><font color='#7289da'>Click to open Clan Discord</font>");
+			}
+			tip.append("</html>");
+			clanRow.setToolTipText(tip.toString());
 			clanRow.setVisible(true);
 		}
 		else
 		{
+			currentClanDiscordUrl = null;
+			clanRow.setCursor(Cursor.getDefaultCursor());
 			clanRow.setVisible(false);
 		}
 

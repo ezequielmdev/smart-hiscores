@@ -29,6 +29,7 @@ import okhttp3.ResponseBody;
 public class WiseOldManClient
 {
 	private static final String BASE_URL = "https://api.wiseoldman.net/v2/players/";
+	private static final String GROUPS_URL = "https://api.wiseoldman.net/v2/groups/";
 	private static final String USER_AGENT = "SmartHiscores-RuneLite-Plugin/1.0";
 
 	private final OkHttpClient okHttpClient;
@@ -48,6 +49,7 @@ public class WiseOldManClient
 		private final String clanName;
 		private final String clanRole;
 		private final int clanMembers;
+		private final String clanDiscordUrl;
 		private final BufferedImage clanAvatar;
 
 		public static WomStats notFound()
@@ -125,13 +127,16 @@ public class WiseOldManClient
 
 				String clanRole = getString(bestMembership, "role", null);
 				JsonObject g = bestMembership.getAsJsonObject("group");
+				int groupId = getInt(g, "id", 0);
 				String clanName = getString(g, "name", null);
 				int clanMembers = getInt(g, "memberCount", 0);
+				String discordUrl = extractDiscordUrl(g);
 
 				WomStats withClan = base.toBuilder()
 					.clanName(clanName)
 					.clanRole(clanRole)
 					.clanMembers(clanMembers)
+					.clanDiscordUrl(discordUrl)
 					.build();
 				onUpdate.accept(withClan);
 
@@ -141,17 +146,69 @@ public class WiseOldManClient
 					? profileImg
 					: (isSupportedImageUrl(bannerImg) ? bannerImg : null);
 
-				if (imageUrl != null)
-				{
-					fetchImageAsync(imageUrl).thenAccept(img -> {
-						if (img != null)
-						{
-							onUpdate.accept(withClan.toBuilder().clanAvatar(img).build());
-						}
-					});
-				}
+				CompletableFuture<BufferedImage> imgFuture = (imageUrl != null)
+					? fetchImageAsync(imageUrl)
+					: CompletableFuture.completedFuture(null);
+				CompletableFuture<String> discordFuture = (discordUrl == null && groupId > 0)
+					? fetchJsonObjectAsync(GROUPS_URL + groupId).thenApply(WiseOldManClient::extractDiscordUrl)
+					: CompletableFuture.completedFuture(discordUrl);
+
+				CompletableFuture.allOf(imgFuture, discordFuture).thenRun(() -> {
+					BufferedImage img = imgFuture.join();
+					String resolvedDiscord = discordFuture.join();
+					if (img != null || (resolvedDiscord != null && !resolvedDiscord.equals(discordUrl)))
+					{
+						onUpdate.accept(withClan.toBuilder()
+							.clanAvatar(img)
+							.clanDiscordUrl(resolvedDiscord != null ? resolvedDiscord : discordUrl)
+							.build());
+					}
+				});
 			});
 		});
+	}
+
+	private static String extractDiscordUrl(JsonObject groupObj)
+	{
+		if (groupObj == null)
+		{
+			return null;
+		}
+		if (groupObj.has("socialLinks") && groupObj.get("socialLinks").isJsonObject())
+		{
+			JsonObject links = groupObj.getAsJsonObject("socialLinks");
+			return sanitizeDiscordUrl(getString(links, "discord", null));
+		}
+		return null;
+	}
+
+	private static String sanitizeDiscordUrl(String raw)
+	{
+		if (raw == null)
+		{
+			return null;
+		}
+		String trimmed = raw.trim();
+		if (trimmed.isEmpty())
+		{
+			return null;
+		}
+		String lower = trimmed.toLowerCase();
+		if (lower.startsWith("discord.gg/") || lower.startsWith("www.discord.gg/")
+			|| lower.startsWith("discord.com/invite/") || lower.startsWith("www.discord.com/invite/"))
+		{
+			trimmed = "https://" + trimmed;
+			lower = trimmed.toLowerCase();
+		}
+		if (lower.startsWith("https://discord.gg/")
+			|| lower.startsWith("https://www.discord.gg/")
+			|| lower.startsWith("https://discord.com/invite/")
+			|| lower.startsWith("https://www.discord.com/invite/")
+			|| lower.startsWith("https://discordapp.com/invite/"))
+		{
+			return trimmed;
+		}
+		return null;
 	}
 
 	private static boolean isSupportedImageUrl(String url)
