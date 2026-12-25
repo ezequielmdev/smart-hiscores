@@ -766,6 +766,37 @@ public class SmartHiscoresPanel extends PluginPanel
 		});
 	}
 
+	private String resolveDisplayName()
+	{
+		if (currentRuneProfile != null && currentRuneProfile.isFound()
+			&& currentRuneProfile.getUsername() != null && !currentRuneProfile.getUsername().isEmpty())
+		{
+			return currentRuneProfile.getUsername();
+		}
+		if (currentWomStats != null && currentWomStats.isFound()
+			&& currentWomStats.getDisplayName() != null && !currentWomStats.getDisplayName().isEmpty())
+		{
+			return currentWomStats.getDisplayName();
+		}
+		if (isViewingSelf())
+		{
+			String local = localPlayerNameSupplier.get();
+			if (local != null && !local.isEmpty())
+			{
+				return local;
+			}
+		}
+		if (autocompleter != null && currentPlayer != null)
+		{
+			String exact = autocompleter.findExactCaseName(currentPlayer);
+			if (exact != null && !exact.isEmpty())
+			{
+				return exact;
+			}
+		}
+		return currentPlayer != null ? currentPlayer : "-";
+	}
+
 	private boolean isViewingSelf()
 	{
 		String localName = localPlayerNameSupplier.get();
@@ -824,7 +855,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		currentAnalytics = AccountAnalytics.compute(currentResult, liveKc, liveDeltas);
 		boolean hasRp = currentRuneProfile != null && currentRuneProfile.isFound();
 
-		playerNameLabel.setText(currentPlayer);
+		playerNameLabel.setText(resolveDisplayName());
 		combatLevelLabel.setText("(Cmb " + currentAnalytics.getCombatLevel() + ")");
 
 		// Native Jagex Hiscores Collection Log count (works even without RuneProfile!)

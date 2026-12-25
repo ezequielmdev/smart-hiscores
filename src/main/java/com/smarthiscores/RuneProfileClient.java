@@ -169,6 +169,7 @@ public class RuneProfileClient
 			? accountJson.getAsJsonObject("collectionLog") : null;
 		JsonArray questsArr = (accountJson != null && accountJson.has("quests") && accountJson.get("quests").isJsonArray())
 			? accountJson.getAsJsonArray("quests") : null;
+		String officialUsername = (accountJson != null) ? getString(accountJson, "username", null) : null;
 		String accountTypeKey = null;
 		String accountTypeName = null;
 		String clanName = null;
@@ -576,6 +577,7 @@ public class RuneProfileClient
 
 		return RuneProfileData.builder()
 			.found(true)
+			.username(officialUsername)
 			.accountTypeKey(accountTypeKey)
 			.accountTypeName(accountTypeName)
 			.clanName(clanName)

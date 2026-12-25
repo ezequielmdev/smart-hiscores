@@ -14,7 +14,8 @@ public class RuneProfileData
 {
 	private final boolean found;
 
-	// Clan & Account Type from RuneProfile
+	// Official exact-case username & Clan / Account Type from RuneProfile
+	private final String username;
 	private final String accountTypeKey;
 	private final String accountTypeName;
 	private final String clanName;

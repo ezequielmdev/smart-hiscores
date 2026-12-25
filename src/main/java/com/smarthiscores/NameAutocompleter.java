@@ -323,6 +323,52 @@ public class NameAutocompleter extends KeyAdapter
 		return findFirstMatch(ignoreList, normPrefix);
 	}
 
+	/**
+	 * Resolves the exact in-game capitalization of a player name if known from
+	 * friends, CC, clan, nearby players, or ignore list.
+	 */
+	public String findExactCaseName(String username)
+	{
+		String normTarget = normalizeForMatch(cleanName(username));
+		if (normTarget.isEmpty())
+		{
+			return null;
+		}
+		String found = findExactIn(friendsList, normTarget);
+		if (found != null)
+		{
+			return found;
+		}
+		found = findExactIn(ccList, normTarget);
+		if (found != null)
+		{
+			return found;
+		}
+		found = findExactIn(clanList, normTarget);
+		if (found != null)
+		{
+			return found;
+		}
+		found = findExactIn(nearbyPlayers, normTarget);
+		if (found != null)
+		{
+			return found;
+		}
+		return findExactIn(ignoreList, normTarget);
+	}
+
+	private static String findExactIn(Iterable<String> names, String normTarget)
+	{
+		for (String candidate : names)
+		{
+			if (normalizeForMatch(candidate).equals(normTarget))
+			{
+				return candidate;
+			}
+		}
+		return null;
+	}
+
 	private static String findFirstMatch(Iterable<String> names, String normPrefix)
 	{
 		for (String name : names)

@@ -39,6 +39,7 @@ public class WiseOldManClient
 	public static class WomStats
 	{
 		private final boolean found;
+		private final String displayName;
 		private final double ehp;
 		private final double ehb;
 		private final double ttm;
@@ -79,6 +80,7 @@ public class WiseOldManClient
 
 			WomStats base = WomStats.builder()
 				.found(true)
+				.displayName(getString(obj, "displayName", null))
 				.ehp(getDouble(obj, "ehp"))
 				.ehb(getDouble(obj, "ehb"))
 				.ttm(getDouble(obj, "ttm"))
