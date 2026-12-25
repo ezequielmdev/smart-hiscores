@@ -12,6 +12,7 @@ import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -1718,23 +1719,17 @@ public class SmartHiscoresPanel extends PluginPanel
 			{
 				if (rpSummary.getPetQuantity() > 0)
 				{
-					tip.append("<br>Pet: <font color='#50e178'><b>").append(rpSummary.getPetQuantity())
-						.append("x ").append(rpSummary.getPetName()).append("</b></font>");
+					tip.append("<br>Pet: <b>").append(rpSummary.getPetQuantity())
+						.append("x ").append(rpSummary.getPetName()).append("</b>");
 				}
 				else
 				{
-					tip.append("<br>Pet: <font color='#64d2ff'>Missing (").append(rpSummary.getPetName()).append(")</font>");
+					tip.append("<br>Pet: Missing (").append(rpSummary.getPetName()).append(")");
 				}
 			}
 			tip.append("<br>Real Profit: <font color='#50e178'><b>")
 				.append(QuantityFormatter.quantityToStackSize(rpSummary.getTotalValueGp()))
 				.append(" GP</b></font>");
-			if (entry.getEstimatedGp() > 0)
-			{
-				tip.append("<br>Expected: <font color='#ffd152'><b>")
-					.append(QuantityFormatter.quantityToStackSize(entry.getEstimatedGp()))
-					.append(" GP</b></font>");
-			}
 			int shown = 0;
 			for (RuneProfileData.ObtainedDrop d : rpSummary.getDrops())
 			{
@@ -1742,40 +1737,70 @@ public class SmartHiscoresPanel extends PluginPanel
 				{
 					break;
 				}
-				tip.append("<br>• ").append(d.getQuantity()).append("x ").append(d.getItemName())
-					.append(" (").append(QuantityFormatter.quantityToStackSize(d.getTotalValue())).append(")");
+				tip.append("<br><font color='#50e178'>• ").append(d.getQuantity()).append("x ").append(d.getItemName())
+					.append(" (").append(QuantityFormatter.quantityToStackSize(d.getTotalValue())).append(")</font>");
 				shown++;
 			}
-			if (rpSummary.getMissingDrops() != null && !rpSummary.getMissingDrops().isEmpty())
+
+			// Expected profit + expected items & quantities at current KC
+			List<RuneProfileData.ObtainedDrop> expectedItems = new ArrayList<>();
+			for (RuneProfileData.ObtainedDrop d : rpSummary.getDrops())
 			{
-				long gapGp = entry.getEstimatedGp() - rpSummary.getTotalValueGp();
-				if (gapGp > 0)
+				if (d.getUnitPrice() > 0 && BossCategory.expectedQuantity(d.getItemName(), entry.getKc()) > 0)
 				{
-					tip.append("<br><font color='#ffd152'><b>Missing to Expected: ")
-						.append(QuantityFormatter.quantityToStackSize(gapGp))
+					expectedItems.add(d);
+				}
+			}
+			if (rpSummary.getMissingDrops() != null)
+			{
+				for (RuneProfileData.ObtainedDrop m : rpSummary.getMissingDrops())
+				{
+					if (m.getUnitPrice() > 0 && BossCategory.expectedQuantity(m.getItemName(), entry.getKc()) > 0)
+					{
+						expectedItems.add(m);
+					}
+				}
+			}
+			expectedItems.sort(Comparator.comparingLong(RuneProfileData.ObtainedDrop::getUnitPrice).reversed());
+
+			if (entry.getEstimatedGp() > 0 || !expectedItems.isEmpty())
+			{
+				if (entry.getEstimatedGp() > 0)
+				{
+					tip.append("<br>Expected: <font color='#ffd152'><b>")
+						.append(QuantityFormatter.quantityToStackSize(entry.getEstimatedGp()))
 						.append(" GP</b></font>");
 				}
 				else
 				{
-					tip.append("<br><font color='#ffd152'><b>Missing (Expected):</b></font>");
+					tip.append("<br><font color='#ffd152'><b>Expected Items:</b></font>");
 				}
-				int missShown = 0;
-				for (RuneProfileData.ObtainedDrop m : rpSummary.getMissingDrops())
+				int expShown = 0;
+				for (RuneProfileData.ObtainedDrop item : expectedItems)
 				{
-					if (m.getUnitPrice() <= 0 || missShown >= 6)
+					if (expShown >= 6)
 					{
 						break;
 					}
-					double expQty = BossCategory.expectedQuantity(m.getItemName(), entry.getKc());
+					double expQty = BossCategory.expectedQuantity(item.getItemName(), entry.getKc());
 					int expCount = (expQty >= 0.5) ? (int) Math.round(expQty) : 0;
-					tip.append("<br><font color='#ff9e64'>• ").append(m.getItemName())
-						.append(" (").append(QuantityFormatter.quantityToStackSize(m.getUnitPrice())).append(")");
+					boolean missing = item.getQuantity() <= 0;
+					if (expCount < 1 && !missing)
+					{
+						continue;
+					}
+					String color = missing ? "#ff9e64" : "#ffd152";
+					tip.append("<br><font color='").append(color).append("'>• ").append(item.getItemName());
 					if (expCount >= 1)
 					{
 						tip.append(" - ").append(expCount).append("x");
 					}
+					if (missing)
+					{
+						tip.append(" (Missing)");
+					}
 					tip.append("</font>");
-					missShown++;
+					expShown++;
 				}
 			}
 		}
