@@ -104,6 +104,8 @@ public class SmartHiscoresPanel extends PluginPanel
 	private final JLabel expectedProfitValue = new JLabel("--");
 	private final JLabel ehbValue = new JLabel("-");
 	private final JLabel ehpValue = new JLabel("--");
+	private JPanel ehbCell;
+	private JPanel ehpCell;
 	private final JLabel ttmValue = new JLabel("--");
 	private final JLabel totalBossKcValue = new JLabel("-");
 	private final JLabel questsValue = new JLabel("--");
@@ -472,8 +474,10 @@ public class SmartHiscoresPanel extends PluginPanel
 		metricsGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
 		metricsGrid.add(buildMetricCell(profitTitleLabel, realProfitValue, VERIFIED_GREEN));
 		metricsGrid.add(buildMetricCell(new JLabel("Expected"), expectedProfitValue, PROFIT_GOLD));
-		metricsGrid.add(buildMetricCell(new JLabel("EHB"), ehbValue, Color.WHITE));
-		metricsGrid.add(buildMetricCell(new JLabel("EHP"), ehpValue, Color.WHITE));
+		ehbCell = buildMetricCell(new JLabel("EHB"), ehbValue, Color.WHITE);
+		ehpCell = buildMetricCell(new JLabel("EHP"), ehpValue, Color.WHITE);
+		metricsGrid.add(ehbCell);
+		metricsGrid.add(ehpCell);
 		metricsGrid.add(buildMetricCell(new JLabel("Time to Max"), ttmValue, Color.WHITE));
 		metricsGrid.add(buildMetricCell(new JLabel("Boss KC"), totalBossKcValue, Color.WHITE));
 		metricsGrid.add(buildMetricCell(new JLabel("Quests"), questsValue, Color.WHITE));
@@ -902,11 +906,19 @@ public class SmartHiscoresPanel extends PluginPanel
 		{
 			ehbValue.setText(QuantityFormatter.formatNumber(Math.round(currentWomStats.getEhb())));
 			ehbValue.setForeground(VERIFIED_GREEN);
-			ehbValue.setToolTipText(String.format(Locale.US, "Official EHB (Wise Old Man): %.2f", currentWomStats.getEhb()));
+			String ehbTip = String.format(Locale.US,
+				"<html><b>EHB (Efficient Hours Bossed)</b><br>Hours spent bossing at efficient kill rates.<br>Exact: <b>%.2f</b></html>",
+				currentWomStats.getEhb());
+			ehbValue.setToolTipText(ehbTip);
+			ehbCell.setToolTipText(ehbTip);
 
 			ehpValue.setText(QuantityFormatter.formatNumber(Math.round(currentWomStats.getEhp())));
 			ehpValue.setForeground(Color.WHITE);
-			ehpValue.setToolTipText(String.format(Locale.US, "Official EHP (Wise Old Man): %.2f", currentWomStats.getEhp()));
+			String ehpTip = String.format(Locale.US,
+				"<html><b>EHP (Efficient Hours Played)</b><br>Hours spent skilling at efficient XP rates.<br>Exact: <b>%.2f</b></html>",
+				currentWomStats.getEhp());
+			ehpValue.setToolTipText(ehpTip);
+			ehpCell.setToolTipText(ehpTip);
 
 			if (isMaxed || currentWomStats.getTtm() <= 0.01)
 			{
@@ -925,16 +937,20 @@ public class SmartHiscoresPanel extends PluginPanel
 		else
 		{
 			String womState = !config.enableWiseOldManApi()
-				? "WOM Off"
-				: (currentWomStats == null ? "..." : "No WOM");
+				? "Off"
+				: (currentWomStats == null ? "..." : "--");
 
 			ehbValue.setText(womState);
 			ehbValue.setForeground(Color.GRAY);
-			ehbValue.setToolTipText("Enable Wise Old Man API in Smart Hiscores settings for exact EHB");
+			String ehbTip = "<html><b>EHB (Efficient Hours Bossed)</b><br>Hours spent bossing at efficient kill rates.</html>";
+			ehbValue.setToolTipText(ehbTip);
+			ehbCell.setToolTipText(ehbTip);
 
 			ehpValue.setText(womState);
 			ehpValue.setForeground(Color.GRAY);
-			ehpValue.setToolTipText("Enable Wise Old Man API in Smart Hiscores settings for exact EHP");
+			String ehpTip = "<html><b>EHP (Efficient Hours Played)</b><br>Hours spent skilling at efficient XP rates.</html>";
+			ehpValue.setToolTipText(ehpTip);
+			ehpCell.setToolTipText(ehpTip);
 
 			if (isMaxed)
 			{
@@ -946,7 +962,7 @@ public class SmartHiscoresPanel extends PluginPanel
 			{
 				ttmValue.setText(womState);
 				ttmValue.setForeground(Color.GRAY);
-				ttmValue.setToolTipText("Enable Wise Old Man API in Smart Hiscores settings for exact Time to Max");
+				ttmValue.setToolTipText("Estimated hours remaining to reach level 99 in all skills.");
 			}
 		}
 
