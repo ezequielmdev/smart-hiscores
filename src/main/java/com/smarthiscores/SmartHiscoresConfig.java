@@ -35,11 +35,11 @@ public interface SmartHiscoresConfig extends Config
 		keyName = "hideUnrankedByDefault",
 		name = "Hide unranked bosses",
 		description = "Hide bosses with '--' (0 KC) by default in the Smart Hiscores panel",
-		position = 1
+		position = 2
 	)
 	default boolean hideUnrankedByDefault()
 	{
-		return true;
+		return false;
 	}
 
 	@ConfigItem(
