@@ -44,6 +44,7 @@ public enum BossCategory
 		put("theatre of blood: hard mode", RAIDS, 3_400_000L, 2.2);
 		put("tombs of amascut", RAIDS, 1_500_000L, 2.5);
 		put("tombs of amascut: expert mode", RAIDS, 3_200_000L, 2.2);
+		put("the fractured archive", RAIDS, 2_500_000L, 2.5);
 
 		// Endgame & Challenges
 		put("tzkal-zuk", ENDGAME, 0L, 0.9);
@@ -136,7 +137,10 @@ public enum BossCategory
 		{
 			return meta;
 		}
-		if (key.contains("chambers of xeric") || key.contains("theatre of blood") || key.contains("tombs of amascut"))
+		if (key.contains("chambers of xeric")
+			|| key.contains("theatre of blood")
+			|| key.contains("tombs of amascut")
+			|| key.contains("fractured archive"))
 		{
 			return new BossMeta(RAIDS, 2_000_000L, 2.5);
 		}

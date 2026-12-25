@@ -1445,7 +1445,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		String sortMode = (String) sortModeBox.getSelectedItem();
 
 		List<AccountAnalytics.BossEntry> filtered = currentAnalytics.getBosses().stream()
-			.filter(b -> !hideUnranked || b.getKc() > 0)
+			.filter(b -> !hideUnranked || b.getKc() > 0 || b.getCategory() == BossCategory.RAIDS)
 			.filter(b -> filterText.isEmpty() || b.getName().toLowerCase(Locale.ROOT).contains(filterText))
 			.collect(Collectors.toList());
 
