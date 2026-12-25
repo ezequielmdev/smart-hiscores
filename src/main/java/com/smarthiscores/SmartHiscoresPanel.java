@@ -88,6 +88,7 @@ public class SmartHiscoresPanel extends PluginPanel
 
 	// Summary card
 	private final JPanel summaryCard = new JPanel();
+	private final JLabel countryFlagLabel = new JLabel();
 	private final JLabel playerNameLabel = new JLabel("-");
 	private final JLabel combatLevelLabel = new JLabel("");
 	private final JLabel caIconLabel = new JLabel();
@@ -408,10 +409,12 @@ public class SmartHiscoresPanel extends PluginPanel
 
 		JPanel nameLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
 		nameLeft.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		countryFlagLabel.setVisible(false);
 		playerNameLabel.setForeground(Color.WHITE);
 		playerNameLabel.setFont(FontManager.getRunescapeBoldFont());
 		combatLevelLabel.setForeground(PROFIT_GOLD);
 		combatLevelLabel.setFont(FontManager.getRunescapeSmallFont());
+		nameLeft.add(countryFlagLabel);
 		nameLeft.add(playerNameLabel);
 		nameLeft.add(combatLevelLabel);
 
@@ -880,6 +883,20 @@ public class SmartHiscoresPanel extends PluginPanel
 
 		boolean isMaxed = isAccountMaxed(viewingSelf);
 		boolean hasWom = currentWomStats != null && currentWomStats.isFound();
+
+		// Country flag from Wise Old Man before username
+		if (hasWom && currentWomStats.getCountry() != null && !currentWomStats.getCountry().isEmpty())
+		{
+			ImageIcon flag = CountryFlagUtil.getFlagIcon(currentWomStats.getCountry());
+			countryFlagLabel.setIcon(flag);
+			countryFlagLabel.setToolTipText("Country (WOM): " + CountryFlagUtil.getCountryDisplayName(currentWomStats.getCountry()));
+			countryFlagLabel.setVisible(flag != null);
+		}
+		else
+		{
+			countryFlagLabel.setIcon(null);
+			countryFlagLabel.setVisible(false);
+		}
 		if (hasWom)
 		{
 			ehbValue.setText(QuantityFormatter.formatNumber(Math.round(currentWomStats.getEhb())));

@@ -43,6 +43,7 @@ public class WiseOldManClient
 		private final double ehb;
 		private final double ttm;
 		private final double tt200m;
+		private final String country;
 		private final String clanName;
 		private final String clanRole;
 		private final int clanMembers;
@@ -82,6 +83,7 @@ public class WiseOldManClient
 				.ehb(getDouble(obj, "ehb"))
 				.ttm(getDouble(obj, "ttm"))
 				.tt200m(getDouble(obj, "tt200m"))
+				.country(getString(obj, "country", null))
 				.build();
 
 			// Deliver EHB/EHP/TTM immediately!
