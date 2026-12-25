@@ -17,10 +17,13 @@ import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.PlayerDespawned;
+import net.runelite.api.events.PlayerSpawned;
 import net.runelite.api.events.PostMenuSort;
 import net.runelite.api.events.StatChanged;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.WidgetUtil;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
@@ -53,6 +56,9 @@ public class SmartHiscoresPlugin extends Plugin
 	private Client client;
 
 	@Inject
+	private ClientThread clientThread;
+
+	@Inject
 	private ClientToolbar clientToolbar;
 
 	@Inject
@@ -80,6 +86,7 @@ public class SmartHiscoresPlugin extends Plugin
 	private SmartHiscoresConfig config;
 
 	private final LiveSessionTracker liveTracker = new LiveSessionTracker();
+	private NameAutocompleter autocompleter;
 	private SmartHiscoresPanel panel;
 	private NavigationButton navButton;
 	private boolean selfLoadedThisSession = false;
@@ -93,9 +100,11 @@ public class SmartHiscoresPlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		autocompleter = new NameAutocompleter(client, clientThread);
 		panel = new SmartHiscoresPanel(
 			config,
 			liveTracker,
+			autocompleter,
 			spriteManager,
 			itemManager,
 			this::lookupPlayer,
@@ -116,9 +125,13 @@ public class SmartHiscoresPlugin extends Plugin
 			menuManager.addPlayerMenuItem(MENU_LOOKUP);
 		}
 
-		if (client.getGameState() == GameState.LOGGED_IN && config.autoLoadSelfOnLogin())
+		if (client.getGameState() == GameState.LOGGED_IN)
 		{
-			loadSelfAccount();
+			autocompleter.refreshSocialLists();
+			if (config.autoLoadSelfOnLogin())
+			{
+				loadSelfAccount();
+			}
 		}
 	}
 
@@ -132,6 +145,10 @@ public class SmartHiscoresPlugin extends Plugin
 		}
 		menuManager.removePlayerMenuItem(MENU_LOOKUP);
 		liveTracker.reset();
+		if (autocompleter != null)
+		{
+			autocompleter.clearSession();
+		}
 		selfLoadedThisSession = false;
 	}
 
@@ -169,11 +186,40 @@ public class SmartHiscoresPlugin extends Plugin
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			liveTracker.reset();
+			if (autocompleter != null)
+			{
+				autocompleter.clearSession();
+			}
 			selfLoadedThisSession = false;
 		}
-		else if (event.getGameState() == GameState.LOGGED_IN && !selfLoadedThisSession && config.autoLoadSelfOnLogin())
+		else if (event.getGameState() == GameState.LOGGED_IN)
 		{
-			executor.execute(this::loadSelfAccount);
+			if (autocompleter != null)
+			{
+				autocompleter.refreshSocialLists();
+			}
+			if (!selfLoadedThisSession && config.autoLoadSelfOnLogin())
+			{
+				executor.execute(this::loadSelfAccount);
+			}
+		}
+	}
+
+	@Subscribe
+	public void onPlayerSpawned(PlayerSpawned event)
+	{
+		if (autocompleter != null)
+		{
+			autocompleter.onPlayerSpawned(event.getPlayer());
+		}
+	}
+
+	@Subscribe
+	public void onPlayerDespawned(PlayerDespawned event)
+	{
+		if (autocompleter != null)
+		{
+			autocompleter.onPlayerDespawned(event.getPlayer());
 		}
 	}
 

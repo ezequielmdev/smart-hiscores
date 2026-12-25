@@ -9,6 +9,8 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Image;
 import java.awt.Rectangle;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -75,6 +77,7 @@ public class SmartHiscoresPanel extends PluginPanel
 
 	private final SmartHiscoresConfig config;
 	private final LiveSessionTracker liveTracker;
+	private final NameAutocompleter autocompleter;
 	private final SpriteManager spriteManager;
 	private final ItemManager itemManager;
 	private final BiConsumer<String, HiscoreEndpoint> lookupAction;
@@ -176,6 +179,7 @@ public class SmartHiscoresPanel extends PluginPanel
 	public SmartHiscoresPanel(
 		SmartHiscoresConfig config,
 		LiveSessionTracker liveTracker,
+		NameAutocompleter autocompleter,
 		SpriteManager spriteManager,
 		ItemManager itemManager,
 		BiConsumer<String, HiscoreEndpoint> lookupAction,
@@ -184,6 +188,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		super(false);
 		this.config = config;
 		this.liveTracker = liveTracker;
+		this.autocompleter = autocompleter;
 		this.spriteManager = spriteManager;
 		this.itemManager = itemManager;
 		this.lookupAction = lookupAction;
@@ -348,6 +353,15 @@ public class SmartHiscoresPanel extends PluginPanel
 		searchBar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
 		searchBar.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		searchBar.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
+		searchBar.addKeyListener(autocompleter);
+		searchBar.addFocusListener(new FocusAdapter()
+		{
+			@Override
+			public void focusGained(FocusEvent e)
+			{
+				autocompleter.refreshSocialLists();
+			}
+		});
 		searchBar.addActionListener(e -> triggerLookup(searchBar.getText()));
 		searchBar.addClearListener(() -> searchBar.setText(""));
 		wrapper.add(searchBar);
@@ -676,6 +690,7 @@ public class SmartHiscoresPanel extends PluginPanel
 			return;
 		}
 		String trimmed = username.trim();
+		autocompleter.addRecentSearch(trimmed);
 		searchBar.setText(trimmed);
 		EndpointItem item = (EndpointItem) endpointBox.getSelectedItem();
 		HiscoreEndpoint endpoint = (item != null) ? item.endpoint : HiscoreEndpoint.NORMAL;
