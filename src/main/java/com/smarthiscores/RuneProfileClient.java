@@ -258,7 +258,7 @@ public class RuneProfileClient
 								.build();
 							pageDrops.add(drop);
 
-							if (totalVal > 0 && isBossOrRaidTab)
+							if (totalVal > 0 && (isBossOrRaidTab || price >= 600_000_000L))
 							{
 								allValuableDrops.add(drop);
 							}
