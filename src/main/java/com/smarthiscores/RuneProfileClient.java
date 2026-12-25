@@ -543,8 +543,25 @@ public class RuneProfileClient
 				{
 					JsonObject d = el.getAsJsonObject();
 					String area = getString(d, "area", "");
-					int comp = getInt(d, "completed", 0);
-					int tot = getInt(d, "total", 0);
+					int comp = 0;
+					int tot = 0;
+					if (d.has("tiers") && d.get("tiers").isJsonArray())
+					{
+						for (JsonElement tierEl : d.getAsJsonArray("tiers"))
+						{
+							if (tierEl.isJsonObject())
+							{
+								JsonObject t = tierEl.getAsJsonObject();
+								comp += getInt(t, "completed", 0);
+								tot += getInt(t, "total", 0);
+							}
+						}
+					}
+					else
+					{
+						comp = getInt(d, "completed", 0);
+						tot = getInt(d, "total", 0);
+					}
 					diariesCompleted += comp;
 					diariesTotal += tot;
 					diaries.add(RuneProfileData.DiaryProgress.builder()

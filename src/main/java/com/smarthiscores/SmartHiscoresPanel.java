@@ -1422,6 +1422,27 @@ public class SmartHiscoresPanel extends PluginPanel
 			if (xp > 0)
 			{
 				tip.append("<br>XP: ").append(QuantityFormatter.formatNumber(xp));
+				if (xp >= Experience.MAX_SKILL_XP)
+				{
+					tip.append("<br>Remaining XP: <font color='#ffd152'><b>0 (200M Max!)</b></font>");
+					tip.append(buildHtmlProgressBar(100, "#ffd152"));
+				}
+				else
+				{
+					int curLvl = Math.max(1, Math.min(125, displayLevel > 0 ? displayLevel : 1));
+					int nextLvl = curLvl + 1;
+					int curLvlXp = Experience.getXpForLevel(curLvl);
+					int nextLvlXp = (nextLvl <= Experience.MAX_VIRT_LEVEL)
+						? Experience.getXpForLevel(nextLvl)
+						: Experience.MAX_SKILL_XP;
+					long remXp = Math.max(0L, nextLvlXp - xp);
+					int span = Math.max(1, nextLvlXp - curLvlXp);
+					int pct = (int) Math.max(0, Math.min(99, Math.floor(((xp - curLvlXp) * 100.0) / span)));
+					tip.append("<br>Remaining XP (Lvl ").append(nextLvl).append("): <b>")
+						.append(QuantityFormatter.formatNumber(remXp)).append("</b> (").append(pct).append("%)");
+					String barColor = level >= 99 ? "#50e178" : "#ff6464";
+					tip.append(buildHtmlProgressBar(pct, barColor));
+				}
 			}
 			if (s != null && s.getRank() > 0)
 			{
@@ -1741,11 +1762,12 @@ public class SmartHiscoresPanel extends PluginPanel
 						break;
 					}
 					double expQty = BossCategory.expectedQuantity(m.getItemName(), entry.getKc());
+					int expCount = (expQty >= 0.5) ? (int) Math.round(expQty) : 0;
 					tip.append("<br><font color='#ff9e64'>• ").append(m.getItemName())
 						.append(" (").append(QuantityFormatter.quantityToStackSize(m.getUnitPrice())).append(")");
-					if (expQty > 0)
+					if (expCount >= 1)
 					{
-						tip.append(String.format(Locale.US, " — exp. %.1fx", expQty));
+						tip.append(" - ").append(expCount).append("x");
 					}
 					tip.append("</font>");
 					missShown++;
@@ -1866,6 +1888,25 @@ public class SmartHiscoresPanel extends PluginPanel
 			ImageIcon initial = scaleToIcon(img, size);
 			label.setIcon(initial);
 		}
+	}
+
+	private static String buildHtmlProgressBar(int pct, String fillHex)
+	{
+		int clamped = Math.max(0, Math.min(100, pct));
+		int totalWidth = 140;
+		int filled = (int) Math.round((clamped / 100.0) * totalWidth);
+		int empty = totalWidth - filled;
+		StringBuilder sb = new StringBuilder("<table cellspacing='0' cellpadding='0' style='margin-top:3px;'><tr>");
+		if (filled > 0)
+		{
+			sb.append("<td width='").append(filled).append("' height='6' bgcolor='").append(fillHex).append("'></td>");
+		}
+		if (empty > 0)
+		{
+			sb.append("<td width='").append(empty).append("' height='6' bgcolor='#3a3a3f'></td>");
+		}
+		sb.append("</tr></table>");
+		return sb.toString();
 	}
 
 	private static ImageIcon scaleToIcon(BufferedImage img, int maxSize)
