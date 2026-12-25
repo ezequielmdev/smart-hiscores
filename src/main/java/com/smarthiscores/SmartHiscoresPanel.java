@@ -103,7 +103,7 @@ public class SmartHiscoresPanel extends PluginPanel
 	private final JLabel clanAvatarLabel = new JLabel();
 	private final JLabel clanNameLabel = new JLabel("");
 	private final JLabel clanTitleLabel = new JLabel("");
-	private String currentClanDiscordUrl;
+	private String currentClanLinkUrl;
 	private final JLabel profitTitleLabel = new JLabel("Real Profit");
 	private final JLabel realProfitValue = new JLabel("--");
 	private final JLabel expectedProfitValue = new JLabel("--");
@@ -478,7 +478,7 @@ public class SmartHiscoresPanel extends PluginPanel
 			@Override
 			public void mouseEntered(MouseEvent e)
 			{
-				if (currentClanDiscordUrl != null)
+				if (currentClanLinkUrl != null)
 				{
 					clanRow.setBackground(ColorScheme.DARK_GRAY_HOVER_COLOR);
 				}
@@ -493,9 +493,9 @@ public class SmartHiscoresPanel extends PluginPanel
 			@Override
 			public void mouseClicked(MouseEvent e)
 			{
-				if (currentClanDiscordUrl != null)
+				if (currentClanLinkUrl != null)
 				{
-					LinkBrowser.browse(currentClanDiscordUrl);
+					LinkBrowser.browse(currentClanLinkUrl);
 				}
 			}
 		});
@@ -1075,12 +1075,14 @@ public class SmartHiscoresPanel extends PluginPanel
 
 		if (clanName != null && !clanName.isEmpty())
 		{
-			currentClanDiscordUrl = (hasWom && currentWomStats.getClanDiscordUrl() != null
-				&& !currentWomStats.getClanDiscordUrl().isEmpty())
-				? currentWomStats.getClanDiscordUrl() : null;
+			currentClanLinkUrl = (hasWom && currentWomStats.getClanLinkUrl() != null
+				&& !currentWomStats.getClanLinkUrl().isEmpty())
+				? currentWomStats.getClanLinkUrl() : null;
+			String clanLinkLabel = (hasWom && currentWomStats.getClanLinkLabel() != null)
+				? currentWomStats.getClanLinkLabel() : "Website";
 			clanNameLabel.setText(clanName);
 			clanTitleLabel.setText(clanRole != null ? clanRole : "");
-			clanRow.setCursor(currentClanDiscordUrl != null
+			clanRow.setCursor(currentClanLinkUrl != null
 				? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
 				: Cursor.getDefaultCursor());
 			if (hasWom && currentWomStats.getClanAvatar() != null)
@@ -1102,9 +1104,11 @@ public class SmartHiscoresPanel extends PluginPanel
 			{
 				tip.append(" • ").append(currentWomStats.getClanMembers()).append(" members");
 			}
-			if (currentClanDiscordUrl != null)
+			if (currentClanLinkUrl != null)
 			{
-				tip.append("<br><font color='#7289da'>Click to open Clan Discord</font>");
+				String linkColor = "Discord".equals(clanLinkLabel) ? "#7289da" : "#5cb8ff";
+				tip.append("<br><font color='").append(linkColor).append("'>Click to open Clan ")
+					.append(clanLinkLabel).append("</font>");
 			}
 			tip.append("</html>");
 			clanRow.setToolTipText(tip.toString());
@@ -1112,7 +1116,7 @@ public class SmartHiscoresPanel extends PluginPanel
 		}
 		else
 		{
-			currentClanDiscordUrl = null;
+			currentClanLinkUrl = null;
 			clanRow.setCursor(Cursor.getDefaultCursor());
 			clanRow.setVisible(false);
 		}

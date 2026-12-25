@@ -11,6 +11,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -31,6 +33,14 @@ public class WiseOldManClient
 	private static final String BASE_URL = "https://api.wiseoldman.net/v2/players/";
 	private static final String GROUPS_URL = "https://api.wiseoldman.net/v2/groups/";
 	private static final String USER_AGENT = "SmartHiscores-RuneLite-Plugin/1.0";
+	private static final Pattern DISCORD_INVITE_PATTERN = Pattern.compile(
+		"(?:https?://)?(?:www\\.)?(?:discord\\.gg|discord\\.com/invite|discordapp\\.com/invite)/([A-Za-z0-9-]+)",
+		Pattern.CASE_INSENSITIVE
+	);
+	private static final Pattern WEB_URL_PATTERN = Pattern.compile(
+		"https?://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?:/[^\\s<>\"'\\)\\]]*)?",
+		Pattern.CASE_INSENSITIVE
+	);
 
 	private final OkHttpClient okHttpClient;
 	private final Gson gson;
@@ -49,7 +59,8 @@ public class WiseOldManClient
 		private final String clanName;
 		private final String clanRole;
 		private final int clanMembers;
-		private final String clanDiscordUrl;
+		private final String clanLinkUrl;
+		private final String clanLinkLabel;
 		private final BufferedImage clanAvatar;
 
 		public static WomStats notFound()
@@ -130,13 +141,14 @@ public class WiseOldManClient
 				int groupId = getInt(g, "id", 0);
 				String clanName = getString(g, "name", null);
 				int clanMembers = getInt(g, "memberCount", 0);
-				String discordUrl = extractDiscordUrl(g);
+				String[] clanLink = extractClanLink(g);
 
 				WomStats withClan = base.toBuilder()
 					.clanName(clanName)
 					.clanRole(clanRole)
 					.clanMembers(clanMembers)
-					.clanDiscordUrl(discordUrl)
+					.clanLinkUrl(clanLink != null ? clanLink[0] : null)
+					.clanLinkLabel(clanLink != null ? clanLink[1] : null)
 					.build();
 				onUpdate.accept(withClan);
 
@@ -149,18 +161,25 @@ public class WiseOldManClient
 				CompletableFuture<BufferedImage> imgFuture = (imageUrl != null)
 					? fetchImageAsync(imageUrl)
 					: CompletableFuture.completedFuture(null);
-				CompletableFuture<String> discordFuture = (discordUrl == null && groupId > 0)
-					? fetchJsonObjectAsync(GROUPS_URL + groupId).thenApply(WiseOldManClient::extractDiscordUrl)
-					: CompletableFuture.completedFuture(discordUrl);
+				// Always check /v2/groups/{id} if we don't yet have a Website (summary may omit socialLinks/description)
+				boolean hasWebsite = clanLink != null && "Website".equals(clanLink[1]);
+				CompletableFuture<String[]> linkFuture = (!hasWebsite && groupId > 0)
+					? fetchJsonObjectAsync(GROUPS_URL + groupId).thenApply(WiseOldManClient::extractClanLink)
+					: CompletableFuture.completedFuture(clanLink);
 
-				CompletableFuture.allOf(imgFuture, discordFuture).thenRun(() -> {
+				CompletableFuture.allOf(imgFuture, linkFuture).thenRun(() -> {
 					BufferedImage img = imgFuture.join();
-					String resolvedDiscord = discordFuture.join();
-					if (img != null || (resolvedDiscord != null && !resolvedDiscord.equals(discordUrl)))
+					String[] resolvedLink = linkFuture.join();
+					String[] finalLink = (resolvedLink != null) ? resolvedLink : clanLink;
+					String finalUrl = (finalLink != null) ? finalLink[0] : null;
+					String finalLabel = (finalLink != null) ? finalLink[1] : null;
+					boolean linkChanged = finalUrl != null && !finalUrl.equals(withClan.getClanLinkUrl());
+					if (img != null || linkChanged)
 					{
 						onUpdate.accept(withClan.toBuilder()
 							.clanAvatar(img)
-							.clanDiscordUrl(resolvedDiscord != null ? resolvedDiscord : discordUrl)
+							.clanLinkUrl(finalUrl)
+							.clanLinkLabel(finalLabel)
 							.build());
 					}
 				});
@@ -168,16 +187,114 @@ public class WiseOldManClient
 		});
 	}
 
-	private static String extractDiscordUrl(JsonObject groupObj)
+	/**
+	 * Extracts the clan's preferred external link as {url, label}:
+	 * 1) socialLinks.website
+	 * 2) Non-Discord website URL in description
+	 * 3) socialLinks.discord
+	 * 4) Discord invite URL in description
+	 */
+	private static String[] extractClanLink(JsonObject groupObj)
 	{
 		if (groupObj == null)
 		{
 			return null;
 		}
+		String socialWebsite = null;
+		String socialDiscord = null;
 		if (groupObj.has("socialLinks") && groupObj.get("socialLinks").isJsonObject())
 		{
 			JsonObject links = groupObj.getAsJsonObject("socialLinks");
-			return sanitizeDiscordUrl(getString(links, "discord", null));
+			socialWebsite = sanitizeWebUrl(getString(links, "website", null));
+			socialDiscord = sanitizeDiscordUrl(getString(links, "discord", null));
+		}
+
+		// 1) Official Website from socialLinks
+		if (socialWebsite != null)
+		{
+			return new String[]{ socialWebsite, "Website" };
+		}
+
+		String description = getString(groupObj, "description", null);
+
+		// 2) Website URL inside description (excluding Discord invite links)
+		if (description != null && !description.isEmpty())
+		{
+			Matcher webMatcher = WEB_URL_PATTERN.matcher(description);
+			while (webMatcher.find())
+			{
+				String candidate = stripTrailingPunctuation(webMatcher.group());
+				if (sanitizeDiscordUrl(candidate) == null)
+				{
+					String validWeb = sanitizeWebUrl(candidate);
+					if (validWeb != null)
+					{
+						return new String[]{ validWeb, "Website" };
+					}
+				}
+			}
+		}
+
+		// 3) Official Discord from socialLinks
+		if (socialDiscord != null)
+		{
+			return new String[]{ socialDiscord, "Discord" };
+		}
+
+		// 4) Discord invite inside description
+		if (description != null && !description.isEmpty())
+		{
+			Matcher discordMatcher = DISCORD_INVITE_PATTERN.matcher(description);
+			if (discordMatcher.find())
+			{
+				String validDiscord = sanitizeDiscordUrl(discordMatcher.group());
+				if (validDiscord != null)
+				{
+					return new String[]{ validDiscord, "Discord" };
+				}
+			}
+		}
+
+		return null;
+	}
+
+	private static String stripTrailingPunctuation(String url)
+	{
+		String s = url;
+		while (s.endsWith(".") || s.endsWith(",") || s.endsWith(";") || s.endsWith("!") || s.endsWith("?"))
+		{
+			s = s.substring(0, s.length() - 1);
+		}
+		return s;
+	}
+
+	private static String sanitizeWebUrl(String raw)
+	{
+		if (raw == null)
+		{
+			return null;
+		}
+		String trimmed = raw.trim();
+		if (trimmed.isEmpty() || trimmed.contains(" "))
+		{
+			return null;
+		}
+		String lower = trimmed.toLowerCase();
+		if (!lower.startsWith("https://") && !lower.startsWith("http://"))
+		{
+			if (trimmed.contains(".") && !trimmed.contains(":"))
+			{
+				trimmed = "https://" + trimmed;
+				lower = trimmed.toLowerCase();
+			}
+			else
+			{
+				return null;
+			}
+		}
+		if (lower.startsWith("https://") || lower.startsWith("http://"))
+		{
+			return trimmed;
 		}
 		return null;
 	}
@@ -194,8 +311,14 @@ public class WiseOldManClient
 			return null;
 		}
 		String lower = trimmed.toLowerCase();
+		if (lower.startsWith("http://"))
+		{
+			trimmed = "https://" + trimmed.substring(7);
+			lower = trimmed.toLowerCase();
+		}
 		if (lower.startsWith("discord.gg/") || lower.startsWith("www.discord.gg/")
-			|| lower.startsWith("discord.com/invite/") || lower.startsWith("www.discord.com/invite/"))
+			|| lower.startsWith("discord.com/invite/") || lower.startsWith("www.discord.com/invite/")
+			|| lower.startsWith("discordapp.com/invite/") || lower.startsWith("www.discordapp.com/invite/"))
 		{
 			trimmed = "https://" + trimmed;
 			lower = trimmed.toLowerCase();
@@ -204,7 +327,8 @@ public class WiseOldManClient
 			|| lower.startsWith("https://www.discord.gg/")
 			|| lower.startsWith("https://discord.com/invite/")
 			|| lower.startsWith("https://www.discord.com/invite/")
-			|| lower.startsWith("https://discordapp.com/invite/"))
+			|| lower.startsWith("https://discordapp.com/invite/")
+			|| lower.startsWith("https://www.discordapp.com/invite/"))
 		{
 			return trimmed;
 		}
