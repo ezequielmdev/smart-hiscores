@@ -214,6 +214,7 @@ public class RuneProfileClient
 
 						long pageGp = 0L;
 						List<RuneProfileData.ObtainedDrop> pageDrops = new ArrayList<>();
+						List<RuneProfileData.ObtainedDrop> missingDrops = new ArrayList<>();
 
 						for (JsonElement itemEl : items)
 						{
@@ -223,13 +224,26 @@ public class RuneProfileClient
 							}
 							JsonObject item = itemEl.getAsJsonObject();
 							int qty = getInt(item, "quantity", 0);
-							if (qty <= 0)
-							{
-								continue;
-							}
 							int id = getInt(item, "id", -1);
 							String itemName = getString(item, "name", "Item");
 							long price = (id > 0) ? Math.max(0L, itemManager.getItemPrice(id)) : 0L;
+
+							if (qty <= 0)
+							{
+								if (price > 0)
+								{
+									missingDrops.add(RuneProfileData.ObtainedDrop.builder()
+										.itemId(id)
+										.itemName(itemName)
+										.quantity(0)
+										.unitPrice(price)
+										.totalValue(price)
+										.sourcePage(pageName)
+										.build());
+								}
+								continue;
+							}
+
 							long totalVal = price * qty;
 							pageGp += totalVal;
 							totalVerifiedAllGp += totalVal;
@@ -251,6 +265,7 @@ public class RuneProfileClient
 						}
 
 						pageDrops.sort(Comparator.comparingLong(RuneProfileData.ObtainedDrop::getTotalValue).reversed());
+						missingDrops.sort(Comparator.comparingLong(RuneProfileData.ObtainedDrop::getUnitPrice).reversed());
 
 						if (isBossOrRaidTab)
 						{
@@ -271,6 +286,7 @@ public class RuneProfileClient
 							.total(pageTot)
 							.totalValueGp(pageGp)
 							.drops(pageDrops)
+							.missingDrops(missingDrops)
 							.build();
 
 						registerBossPageAliases(bossDropsByName, pageName, summary);

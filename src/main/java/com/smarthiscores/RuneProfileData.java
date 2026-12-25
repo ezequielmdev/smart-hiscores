@@ -77,6 +77,7 @@ public class RuneProfileData
 		private final int total;
 		private final long totalValueGp;
 		private final List<ObtainedDrop> drops;
+		private final List<ObtainedDrop> missingDrops;
 	}
 
 	@Getter

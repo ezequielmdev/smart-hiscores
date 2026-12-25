@@ -1763,6 +1763,21 @@ public class SmartHiscoresPanel extends PluginPanel
 					.append(" (").append(QuantityFormatter.quantityToStackSize(d.getTotalValue())).append(")");
 				shown++;
 			}
+			if (rpSummary.getMissingDrops() != null && !rpSummary.getMissingDrops().isEmpty())
+			{
+				tip.append("<br><font color='#ffd152'><b>Missing (Expected):</b></font>");
+				int missShown = 0;
+				for (RuneProfileData.ObtainedDrop m : rpSummary.getMissingDrops())
+				{
+					if (m.getUnitPrice() <= 0 || missShown >= 5)
+					{
+						break;
+					}
+					tip.append("<br><font color='#ff9e64'>• ").append(m.getItemName())
+						.append(" (").append(QuantityFormatter.quantityToStackSize(m.getUnitPrice())).append(")</font>");
+					missShown++;
+				}
+			}
 		}
 		else if (entry.getEstimatedGp() > 0)
 		{
