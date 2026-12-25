@@ -76,6 +76,8 @@ public class RuneProfileData
 		private final int obtained;
 		private final int total;
 		private final long totalValueGp;
+		private final String petName;
+		private final int petQuantity;
 		private final List<ObtainedDrop> drops;
 		private final List<ObtainedDrop> missingDrops;
 	}

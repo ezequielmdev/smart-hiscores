@@ -11,12 +11,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.gameval.ItemID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.game.ItemManager;
 import okhttp3.Call;
@@ -204,6 +208,43 @@ public class RuneProfileClient
 
 			if (tabs != null)
 			{
+				// First pass: collect all official Pet item IDs from the "All Pets" page
+				Set<Integer> allPetIds = new HashSet<>();
+				for (JsonElement tabEl : tabs)
+				{
+					if (!tabEl.isJsonObject())
+					{
+						continue;
+					}
+					JsonArray pages = tabEl.getAsJsonObject().has("pages") && tabEl.getAsJsonObject().get("pages").isJsonArray()
+						? tabEl.getAsJsonObject().getAsJsonArray("pages") : null;
+					if (pages == null)
+					{
+						continue;
+					}
+					for (JsonElement pageEl : pages)
+					{
+						if (pageEl.isJsonObject() && "All Pets".equalsIgnoreCase(getString(pageEl.getAsJsonObject(), "name", "")))
+						{
+							JsonArray items = pageEl.getAsJsonObject().getAsJsonArray("items");
+							if (items != null)
+							{
+								for (JsonElement itemEl : items)
+								{
+									if (itemEl.isJsonObject())
+									{
+										int pid = getInt(itemEl.getAsJsonObject(), "id", -1);
+										if (pid > 0)
+										{
+											allPetIds.add(pid);
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+
 				for (JsonElement tabEl : tabs)
 				{
 					if (!tabEl.isJsonObject())
@@ -240,6 +281,8 @@ public class RuneProfileClient
 						}
 
 						long pageGp = 0L;
+						String pagePetName = null;
+						int pagePetQty = -1;
 						List<RuneProfileData.ObtainedDrop> pageDrops = new ArrayList<>();
 						List<RuneProfileData.ObtainedDrop> missingDrops = new ArrayList<>();
 
@@ -253,7 +296,13 @@ public class RuneProfileClient
 							int qty = getInt(item, "quantity", 0);
 							int id = getInt(item, "id", -1);
 							String itemName = getString(item, "name", "Item");
-							long price = (id > 0) ? Math.max(0L, itemManager.getItemPrice(id)) : 0L;
+							long price = resolveItemPrice(id, itemName);
+
+							if (allPetIds.contains(id) && !"All Pets".equalsIgnoreCase(pageName))
+							{
+								pagePetName = itemName;
+								pagePetQty = qty;
+							}
 
 							if (qty <= 0)
 							{
@@ -312,6 +361,8 @@ public class RuneProfileClient
 							.obtained(pageObt)
 							.total(pageTot)
 							.totalValueGp(pageGp)
+							.petName(pagePetName)
+							.petQuantity(pagePetQty)
 							.drops(pageDrops)
 							.missingDrops(missingDrops)
 							.build();
@@ -539,6 +590,50 @@ public class RuneProfileClient
 			.latestDrop(latestDrop)
 			.latestCa(latestCa)
 			.build();
+	}
+
+	/**
+	 * Returns live GE price, falling back to the tradeable finished-item value for
+	 * untradeable boss uniques (DT2 ring vestiges, Soulreaper axe pieces, Bludgeon/Brimstone/Noxious pieces).
+	 */
+	private long resolveItemPrice(int id, String itemName)
+	{
+		long direct = (id > 0) ? Math.max(0L, itemManager.getItemPrice(id)) : 0L;
+		if (direct > 0 || itemName == null)
+		{
+			return direct;
+		}
+		String lower = itemName.toLowerCase(Locale.ROOT).trim();
+		switch (lower)
+		{
+			case "ultor vestige":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.ULTOR_RING));
+			case "bellator vestige":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.BELLATOR_RING));
+			case "venator vestige":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.VENATOR_RING));
+			case "magus vestige":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.MAGUS_RING));
+			case "executioner's axe head":
+			case "eye of the duke":
+			case "leviathan's lure":
+			case "siren's staff":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.SOULREAPER)) / 4L;
+			case "bludgeon spine":
+			case "bludgeon claw":
+			case "bludgeon axon":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.ABYSSAL_BLUDGEON)) / 3L;
+			case "hydra's eye":
+			case "hydra's fang":
+			case "hydra's heart":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.BRIMSTONE_RING)) / 3L;
+			case "noxious point":
+			case "noxious blade":
+			case "noxious pommel":
+				return Math.max(0L, itemManager.getItemPrice(ItemID.NOXIOUS_HALBERD)) / 3L;
+			default:
+				return 0L;
+		}
 	}
 
 	private static String formatDate(String iso)

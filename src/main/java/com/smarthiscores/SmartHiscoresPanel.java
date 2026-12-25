@@ -1688,6 +1688,18 @@ public class SmartHiscoresPanel extends PluginPanel
 		if (isReal)
 		{
 			tip.append("<br>CLog: <b>").append(rpSummary.getObtained()).append("/").append(rpSummary.getTotal()).append("</b>");
+			if (rpSummary.getPetName() != null)
+			{
+				if (rpSummary.getPetQuantity() > 0)
+				{
+					tip.append("<br>Pet: <font color='#50e178'><b>").append(rpSummary.getPetQuantity())
+						.append("x ").append(rpSummary.getPetName()).append("</b></font>");
+				}
+				else
+				{
+					tip.append("<br>Pet: <font color='#64d2ff'>Missing (").append(rpSummary.getPetName()).append(")</font>");
+				}
+			}
 			tip.append("<br>Real Profit: <font color='#50e178'><b>")
 				.append(QuantityFormatter.quantityToStackSize(rpSummary.getTotalValueGp()))
 				.append(" GP</b></font>");
@@ -1700,7 +1712,7 @@ public class SmartHiscoresPanel extends PluginPanel
 			int shown = 0;
 			for (RuneProfileData.ObtainedDrop d : rpSummary.getDrops())
 			{
-				if (d.getTotalValue() <= 0 || shown >= 5)
+				if (d.getTotalValue() <= 0 || shown >= 6)
 				{
 					break;
 				}
@@ -1724,7 +1736,7 @@ public class SmartHiscoresPanel extends PluginPanel
 				int missShown = 0;
 				for (RuneProfileData.ObtainedDrop m : rpSummary.getMissingDrops())
 				{
-					if (m.getUnitPrice() <= 0 || missShown >= 5)
+					if (m.getUnitPrice() <= 0 || missShown >= 6)
 					{
 						break;
 					}
