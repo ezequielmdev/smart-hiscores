@@ -1,0 +1,632 @@
+package com.smarthiscores;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import java.awt.Color;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import javax.inject.Inject;
+import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.client.callback.ClientThread;
+import net.runelite.client.game.ItemManager;
+import okhttp3.Call;
+import okhttp3.Callback;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+@Slf4j
+@Singleton
+public class RuneProfileClient
+{
+	private static final String BASE_URL = "https://api.runeprofile.com/v1/accounts/";
+	private static final String USER_AGENT = "SmartHiscores-RuneLite-Plugin";
+
+	private static final String[] CA_TIER_NAMES = { "Easy", "Medium", "Hard", "Elite", "Master", "Grandmaster" };
+
+	private final OkHttpClient okHttpClient;
+	private final Gson gson;
+	private final ItemManager itemManager;
+	private final ClientThread clientThread;
+
+	@Inject
+	public RuneProfileClient(
+		OkHttpClient okHttpClient,
+		Gson gson,
+		ItemManager itemManager,
+		ClientThread clientThread)
+	{
+		this.okHttpClient = okHttpClient;
+		this.gson = gson;
+		this.itemManager = itemManager;
+		this.clientThread = clientThread;
+	}
+
+	public CompletableFuture<RuneProfileData> fetchProfileAsync(String username)
+	{
+		String encoded = URLEncoder.encode(username.trim(), StandardCharsets.UTF_8).replace("+", "%20");
+		CompletableFuture<JsonObject> accountFuture = fetchJsonAsync(BASE_URL + encoded);
+		CompletableFuture<JsonObject> clogFuture = fetchJsonAsync(BASE_URL + encoded + "/collection-log");
+		CompletableFuture<JsonObject> actFuture = fetchJsonAsync(BASE_URL + encoded + "/activities");
+		CompletableFuture<JsonObject> questsFuture = fetchJsonAsync(BASE_URL + encoded + "/quests");
+
+		return CompletableFuture.allOf(accountFuture, clogFuture, actFuture, questsFuture).thenCompose(v -> {
+			JsonObject accountJson = accountFuture.join();
+			JsonObject clogJson = clogFuture.join();
+			JsonObject actJson = actFuture.join();
+			JsonObject questsJson = questsFuture.join();
+
+			if (accountJson == null && clogJson == null && actJson == null)
+			{
+				return CompletableFuture.completedFuture(RuneProfileData.notFound());
+			}
+
+			CompletableFuture<RuneProfileData> resultFuture = new CompletableFuture<>();
+			clientThread.invokeLater(() -> {
+				try
+				{
+					resultFuture.complete(buildData(accountJson, clogJson, actJson, questsJson));
+				}
+				catch (Exception ex)
+				{
+					log.debug("Failed to parse RuneProfile data for {}", username, ex);
+					resultFuture.complete(RuneProfileData.notFound());
+				}
+			});
+			return resultFuture;
+		});
+	}
+
+	private CompletableFuture<JsonObject> fetchJsonAsync(String url)
+	{
+		CompletableFuture<JsonObject> future = new CompletableFuture<>();
+		Request request = new Request.Builder()
+			.url(url)
+			.header("Accept", "application/json")
+			.header("User-Agent", USER_AGENT)
+			.get()
+			.build();
+
+		okHttpClient.newCall(request).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException e)
+			{
+				log.debug("RuneProfile request failed for {}: {}", url, e.getMessage());
+				future.complete(null);
+			}
+
+			@Override
+			public void onResponse(Call call, Response response)
+			{
+				try (Response res = response)
+				{
+					if (!res.isSuccessful())
+					{
+						future.complete(null);
+						return;
+					}
+					ResponseBody body = res.body();
+					if (body == null)
+					{
+						future.complete(null);
+						return;
+					}
+					JsonObject obj = gson.fromJson(body.charStream(), JsonObject.class);
+					future.complete(obj);
+				}
+				catch (Exception ex)
+				{
+					log.debug("RuneProfile JSON parse error for {}: {}", url, ex.getMessage());
+					future.complete(null);
+				}
+			}
+		});
+		return future;
+	}
+
+	private RuneProfileData buildData(JsonObject accountJson, JsonObject clogJson, JsonObject actJson, JsonObject questsJson)
+	{
+		String accountTypeKey = null;
+		String accountTypeName = null;
+		String clanName = null;
+		String clanTitle = null;
+
+		if (accountJson != null && accountJson.has("accountType") && accountJson.get("accountType").isJsonObject())
+		{
+			JsonObject at = accountJson.getAsJsonObject("accountType");
+			accountTypeKey = getString(at, "key", null);
+			accountTypeName = getString(at, "name", null);
+		}
+
+		if (accountJson != null && accountJson.has("clan") && accountJson.get("clan").isJsonObject())
+		{
+			JsonObject clan = accountJson.getAsJsonObject("clan");
+			clanName = getString(clan, "name", null);
+			clanTitle = getString(clan, "title", null);
+		}
+
+		int clogObtained = 0;
+		int clogTotal = 0;
+		long totalVerifiedBossGp = 0L;
+		long totalVerifiedAllGp = 0L;
+		Map<String, RuneProfileData.BossDropSummary> bossDropsByName = new HashMap<>();
+		List<RuneProfileData.ObtainedDrop> allValuableDrops = new ArrayList<>();
+		int petsObtained = 0;
+		int petsTotal = 0;
+		List<RuneProfileData.ObtainedDrop> obtainedPets = new ArrayList<>();
+
+		if (clogJson != null)
+		{
+			clogObtained = getInt(clogJson, "obtained", 0);
+			clogTotal = getInt(clogJson, "total", 0);
+
+			JsonArray tabs = clogJson.has("tabs") && clogJson.get("tabs").isJsonArray()
+				? clogJson.getAsJsonArray("tabs") : null;
+
+			if (tabs != null)
+			{
+				for (JsonElement tabEl : tabs)
+				{
+					if (!tabEl.isJsonObject())
+					{
+						continue;
+					}
+					JsonObject tab = tabEl.getAsJsonObject();
+					String tabName = getString(tab, "name", "");
+					boolean isBossOrRaidTab = tabName.equalsIgnoreCase("Bosses") || tabName.equalsIgnoreCase("Raids");
+
+					JsonArray pages = tab.has("pages") && tab.get("pages").isJsonArray()
+						? tab.getAsJsonArray("pages") : null;
+					if (pages == null)
+					{
+						continue;
+					}
+
+					for (JsonElement pageEl : pages)
+					{
+						if (!pageEl.isJsonObject())
+						{
+							continue;
+						}
+						JsonObject page = pageEl.getAsJsonObject();
+						String pageName = getString(page, "name", "");
+						int pageObt = getInt(page, "obtained", 0);
+						int pageTot = getInt(page, "total", 0);
+
+						JsonArray items = page.has("items") && page.get("items").isJsonArray()
+							? page.getAsJsonArray("items") : null;
+						if (items == null)
+						{
+							continue;
+						}
+
+						long pageGp = 0L;
+						List<RuneProfileData.ObtainedDrop> pageDrops = new ArrayList<>();
+
+						for (JsonElement itemEl : items)
+						{
+							if (!itemEl.isJsonObject())
+							{
+								continue;
+							}
+							JsonObject item = itemEl.getAsJsonObject();
+							int qty = getInt(item, "quantity", 0);
+							if (qty <= 0)
+							{
+								continue;
+							}
+							int id = getInt(item, "id", -1);
+							String itemName = getString(item, "name", "Item");
+							long price = (id > 0) ? Math.max(0L, itemManager.getItemPrice(id)) : 0L;
+							long totalVal = price * qty;
+							pageGp += totalVal;
+							totalVerifiedAllGp += totalVal;
+
+							RuneProfileData.ObtainedDrop drop = RuneProfileData.ObtainedDrop.builder()
+								.itemId(id)
+								.itemName(itemName)
+								.quantity(qty)
+								.unitPrice(price)
+								.totalValue(totalVal)
+								.sourcePage(pageName)
+								.build();
+							pageDrops.add(drop);
+
+							if (totalVal > 0 && isBossOrRaidTab)
+							{
+								allValuableDrops.add(drop);
+							}
+						}
+
+						pageDrops.sort(Comparator.comparingLong(RuneProfileData.ObtainedDrop::getTotalValue).reversed());
+
+						if (isBossOrRaidTab)
+						{
+							totalVerifiedBossGp += pageGp;
+						}
+
+						if (pageName.equalsIgnoreCase("All Pets"))
+						{
+							petsObtained = pageObt;
+							petsTotal = pageTot;
+							obtainedPets = new ArrayList<>(pageDrops);
+							obtainedPets.sort(Comparator.comparing(RuneProfileData.ObtainedDrop::getItemName));
+						}
+
+						RuneProfileData.BossDropSummary summary = RuneProfileData.BossDropSummary.builder()
+							.pageName(pageName)
+							.obtained(pageObt)
+							.total(pageTot)
+							.totalValueGp(pageGp)
+							.drops(pageDrops)
+							.build();
+
+						registerBossPageAliases(bossDropsByName, pageName, summary);
+					}
+				}
+			}
+		}
+
+		Map<Integer, RuneProfileData.ObtainedDrop> dedup = new HashMap<>();
+		for (RuneProfileData.ObtainedDrop d : allValuableDrops)
+		{
+			dedup.merge(d.getItemId(), d, (a, b) -> a.getTotalValue() >= b.getTotalValue() ? a : b);
+		}
+		List<RuneProfileData.ObtainedDrop> topDrops = new ArrayList<>(dedup.values());
+		topDrops.sort(Comparator.comparingLong(RuneProfileData.ObtainedDrop::getTotalValue).reversed());
+		if (topDrops.size() > 15)
+		{
+			topDrops = topDrops.subList(0, 15);
+		}
+
+		// Parse Combat Achievements from accountJson
+		boolean caFound = false;
+		int caCompleted = 0;
+		int caTotal = 0;
+		int caPoints = 0;
+		List<RuneProfileData.CaTierProgress> caTiers = new ArrayList<>();
+
+		if (accountJson != null && accountJson.has("combatAchievements") && accountJson.get("combatAchievements").isJsonArray())
+		{
+			caFound = true;
+			JsonArray arr = accountJson.getAsJsonArray("combatAchievements");
+			for (JsonElement el : arr)
+			{
+				if (!el.isJsonObject())
+				{
+					continue;
+				}
+				JsonObject t = el.getAsJsonObject();
+				int id = getInt(t, "id", 0);
+				String name = getString(t, "name", "");
+				int comp = getInt(t, "completed", 0);
+				int tot = getInt(t, "total", 0);
+
+				caCompleted += comp;
+				caTotal += tot;
+				caPoints += comp * Math.max(1, id);
+
+				caTiers.add(RuneProfileData.CaTierProgress.builder()
+					.id(id)
+					.name(name)
+					.completed(comp)
+					.total(tot)
+					.itemId(RuneProfileData.tierItemIdFor(id))
+					.color(RuneProfileData.tierColorFor(id))
+					.build());
+			}
+		}
+
+		// Dynamic official OSRS point thresholds from tier totals
+		int unlockedTierId = 0;
+		if (caFound && !caTiers.isEmpty())
+		{
+			caTiers.sort(Comparator.comparingInt(RuneProfileData.CaTierProgress::getId));
+			int cumulativeThreshold = 0;
+			for (RuneProfileData.CaTierProgress tier : caTiers)
+			{
+				int weight = Math.max(1, tier.getId());
+				cumulativeThreshold += tier.getTotal() * weight;
+				if (caPoints >= cumulativeThreshold)
+				{
+					unlockedTierId = tier.getId();
+				}
+			}
+		}
+
+		String caTierName = unlockedTierId > 0 ? CA_TIER_NAMES[unlockedTierId - 1] : "None";
+		int caTierItemId = RuneProfileData.tierItemIdFor(unlockedTierId);
+		Color caTierColor = RuneProfileData.tierColorFor(unlockedTierId);
+
+		// Parse Latest Drop & Latest CA from /activities
+		RuneProfileData.LatestDrop latestDrop = null;
+		RuneProfileData.LatestCa latestCa = null;
+
+		if (actJson != null && actJson.has("activities") && actJson.get("activities").isJsonArray())
+		{
+			JsonArray acts = actJson.getAsJsonArray("activities");
+			for (JsonElement el : acts)
+			{
+				if (!el.isJsonObject())
+				{
+					continue;
+				}
+				JsonObject act = el.getAsJsonObject();
+				String type = getString(act, "type", "");
+				String dateText = formatDate(getString(act, "createdAt", ""));
+				JsonObject data = act.has("data") && act.get("data").isJsonObject()
+					? act.getAsJsonObject("data") : null;
+				JsonObject enriched = act.has("enriched") && act.get("enriched").isJsonObject()
+					? act.getAsJsonObject("enriched") : null;
+
+				if (latestDrop == null && ("valuable_drop".equals(type) || "new_item_obtained".equals(type)) && data != null)
+				{
+					int itemId = getInt(data, "itemId", -1);
+					long value = getLong(data, "value", 0L);
+					if (value <= 0 && itemId > 0)
+					{
+						value = Math.max(0L, itemManager.getItemPrice(itemId));
+					}
+					String itemName = (enriched != null) ? getString(enriched, "itemName", "Drop") : "Drop";
+					latestDrop = RuneProfileData.LatestDrop.builder()
+						.itemId(itemId)
+						.itemName(itemName)
+						.valueGp(value)
+						.dateText(dateText)
+						.build();
+				}
+
+				if (latestCa == null && "combat_achievement_task_completed".equals(type) && enriched != null)
+				{
+					String taskName = getString(enriched, "taskName", "CA Task");
+					String tierName = getString(enriched, "tierName", "");
+					int tid = RuneProfileData.tierIdByName(tierName);
+					latestCa = RuneProfileData.LatestCa.builder()
+						.taskName(taskName)
+						.tierName(tierName)
+						.tierItemId(RuneProfileData.tierItemIdFor(tid))
+						.tierColor(RuneProfileData.tierColorFor(tid))
+						.dateText(dateText)
+						.build();
+				}
+
+				if (latestDrop != null && latestCa != null)
+				{
+					break;
+				}
+			}
+		}
+
+		// Quests (count ONLY official free + members quests, excluding miniquests!)
+		int questsCompleted = 0;
+		int questsTotal = 0;
+		int questPointsEarned = 0;
+		int questPointsTotal = 0;
+		int diariesCompleted = 0;
+		int diariesTotal = 0;
+		List<RuneProfileData.DiaryProgress> diaries = new ArrayList<>();
+
+		if (questsJson != null && questsJson.has("data") && questsJson.get("data").isJsonArray())
+		{
+			for (JsonElement el : questsJson.getAsJsonArray("data"))
+			{
+				if (!el.isJsonObject())
+				{
+					continue;
+				}
+				JsonObject q = el.getAsJsonObject();
+				String qType = getString(q, "type", "");
+				if ("free".equalsIgnoreCase(qType) || "members".equalsIgnoreCase(qType))
+				{
+					questsTotal++;
+					int pts = getInt(q, "points", 0);
+					questPointsTotal += pts;
+					if ("finished".equalsIgnoreCase(getString(q, "state", "")))
+					{
+						questsCompleted++;
+						questPointsEarned += pts;
+					}
+				}
+			}
+		}
+		else if (accountJson != null && accountJson.has("quests") && accountJson.get("quests").isJsonObject())
+		{
+			JsonObject q = accountJson.getAsJsonObject("quests");
+			questsCompleted = getInt(q, "completed", 0);
+			questsTotal = getInt(q, "total", 0);
+			questPointsEarned = getInt(q, "earnedPoints", 0);
+			questPointsTotal = getInt(q, "totalPoints", 0);
+		}
+		if (accountJson != null && accountJson.has("achievementDiaries") && accountJson.get("achievementDiaries").isJsonArray())
+		{
+			for (JsonElement el : accountJson.getAsJsonArray("achievementDiaries"))
+			{
+				if (el.isJsonObject())
+				{
+					JsonObject d = el.getAsJsonObject();
+					String area = getString(d, "area", "");
+					int comp = getInt(d, "completed", 0);
+					int tot = getInt(d, "total", 0);
+					diariesCompleted += comp;
+					diariesTotal += tot;
+					diaries.add(RuneProfileData.DiaryProgress.builder()
+						.area(area)
+						.completed(comp)
+						.total(tot)
+						.build());
+				}
+			}
+			diaries.sort(Comparator.comparing(RuneProfileData.DiaryProgress::getArea));
+		}
+
+		return RuneProfileData.builder()
+			.found(true)
+			.accountTypeKey(accountTypeKey)
+			.accountTypeName(accountTypeName)
+			.clanName(clanName)
+			.clanTitle(clanTitle)
+			.clogObtained(clogObtained)
+			.clogTotal(clogTotal)
+			.totalVerifiedBossGp(totalVerifiedBossGp)
+			.totalVerifiedAllGp(totalVerifiedAllGp)
+			.bossDropsByName(bossDropsByName)
+			.topDrops(topDrops)
+			.petsObtained(petsObtained)
+			.petsTotal(petsTotal)
+			.pets(obtainedPets)
+			.questsCompleted(questsCompleted)
+			.questsTotal(questsTotal)
+			.questPointsEarned(questPointsEarned)
+			.questPointsTotal(questPointsTotal)
+			.diariesCompleted(diariesCompleted)
+			.diariesTotal(diariesTotal)
+			.diaries(diaries)
+			.caFound(caFound)
+			.caCompleted(caCompleted)
+			.caTotal(caTotal)
+			.caPoints(caPoints)
+			.caTierName(caTierName)
+			.caTierItemId(caTierItemId)
+			.caTierColor(caTierColor)
+			.caTiers(caTiers)
+			.latestDrop(latestDrop)
+			.latestCa(latestCa)
+			.build();
+	}
+
+	private static String formatDate(String iso)
+	{
+		if (iso == null || iso.length() < 10)
+		{
+			return "";
+		}
+		return iso.substring(0, 10);
+	}
+
+	private static void registerBossPageAliases(
+		Map<String, RuneProfileData.BossDropSummary> map,
+		String pageName,
+		RuneProfileData.BossDropSummary summary)
+	{
+		String norm = LiveSessionTracker.normalize(pageName);
+		map.put(norm, summary);
+
+		if (norm.equals("the nightmare"))
+		{
+			map.put("nightmare", summary);
+			map.put("phosanis nightmare", summary);
+		}
+		else if (norm.equals("barrows"))
+		{
+			map.put("barrows chests", summary);
+		}
+		else if (norm.equals("moons of peril"))
+		{
+			map.put("lunar chests", summary);
+		}
+		else if (norm.equals("fortis colosseum"))
+		{
+			map.put("sol heredit", summary);
+		}
+		else if (norm.equals("the inferno"))
+		{
+			map.put("tzkal-zuk", summary);
+		}
+		else if (norm.equals("the fight caves"))
+		{
+			map.put("tztok-jad", summary);
+		}
+		else if (norm.equals("the gauntlet"))
+		{
+			map.put("the corrupted gauntlet", summary);
+		}
+		else if (norm.equals("chambers of xeric"))
+		{
+			map.put("chambers of xeric: challenge mode", summary);
+		}
+		else if (norm.equals("theatre of blood"))
+		{
+			map.put("theatre of blood: hard mode", summary);
+		}
+		else if (norm.equals("tombs of amascut"))
+		{
+			map.put("tombs of amascut: expert mode", summary);
+		}
+		else if (norm.equals("callisto and artio"))
+		{
+			map.put("callisto", summary);
+			map.put("artio", summary);
+		}
+		else if (norm.equals("venenatis and spindel"))
+		{
+			map.put("venenatis", summary);
+			map.put("spindel", summary);
+		}
+		else if (norm.equals("vetion and calvarion"))
+		{
+			map.put("vetion", summary);
+			map.put("calvarion", summary);
+		}
+		else if (norm.equals("dagannoth kings"))
+		{
+			map.put("dagannoth rex", summary);
+			map.put("dagannoth prime", summary);
+			map.put("dagannoth supreme", summary);
+		}
+		else if (norm.equals("royal titans"))
+		{
+			map.put("the royal titans", summary);
+		}
+	}
+
+	private static int getInt(JsonObject obj, String key, int def)
+	{
+		if (obj.has(key) && !obj.get(key).isJsonNull())
+		{
+			try
+			{
+				return obj.get(key).getAsInt();
+			}
+			catch (Exception ignored)
+			{
+			}
+		}
+		return def;
+	}
+
+	private static long getLong(JsonObject obj, String key, long def)
+	{
+		if (obj.has(key) && !obj.get(key).isJsonNull())
+		{
+			try
+			{
+				return obj.get(key).getAsLong();
+			}
+			catch (Exception ignored)
+			{
+			}
+		}
+		return def;
+	}
+
+	private static String getString(JsonObject obj, String key, String def)
+	{
+		if (obj.has(key) && !obj.get(key).isJsonNull())
+		{
+			return obj.get(key).getAsString();
+		}
+		return def;
+	}
+}
