@@ -1112,7 +1112,10 @@ public class SmartHiscoresPanel extends PluginPanel
 				latestCaIcon.setVisible(false);
 			}
 			latestCaText.setText(latestCa.getTaskName());
-			latestCaText.setForeground(latestCa.getTierColor());
+			Color latestCaColor = (currentRuneProfile.isCaFound() && currentRuneProfile.getCaTierColor() != null)
+				? currentRuneProfile.getCaTierColor()
+				: latestCa.getTierColor();
+			latestCaText.setForeground(latestCaColor);
 			latestCaRow.setToolTipText("<html><b>Latest CA (" + latestCa.getTierName() + "):</b> "
 				+ latestCa.getTaskName()
 				+ (!latestCa.getDateText().isEmpty() ? "<br>Date: " + latestCa.getDateText() : "")
